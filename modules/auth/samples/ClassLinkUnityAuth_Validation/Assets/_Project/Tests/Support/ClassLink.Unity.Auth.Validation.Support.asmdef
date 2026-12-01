@@ -1,0 +1,10 @@
+{
+  "name": "ClassLink.Unity.Auth.Validation.Support",
+  "references": [
+    "ClassLink.Unity.Auth"
+  ],
+  "defineConstraints": [
+    "UNITY_EDITOR"
+  ],
+  "autoReferenced": false
+}

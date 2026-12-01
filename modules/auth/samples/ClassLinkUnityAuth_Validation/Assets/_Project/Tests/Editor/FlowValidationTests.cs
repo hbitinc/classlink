@@ -1,0 +1,135 @@
+using System.Collections;
+using System.Linq;
+using ClassLink.Unity.Auth;
+using ClassLink.Unity.Auth.Editor;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Profile;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+public sealed class FlowValidationTests
+{
+    private const string BackendPath = "Assets/_Project/Tests/Editor/ValidationBackendTemp.asset";
+    private const string ProfilePath = "Assets/_Project/Tests/Editor/ValidationProfileTemp.asset";
+    private const string UIPath = "Assets/_Project/Tests/Editor/ValidationUITemp.prefab";
+
+    [UnityTest]
+    public IEnumerator CancelledUIRequestCanRetryBeforeBackendCompletes()
+    {
+        var backend = ScriptableObject.CreateInstance<ValidationBackend>();
+        AssetDatabase.CreateAsset(backend, BackendPath);
+        SetBackend(backend);
+        var root = new GameObject("Validation UI");
+        root.AddComponent<ValidationUI>();
+        var prefab = PrefabUtility.SaveAsPrefabAsset(root, UIPath);
+        Object.DestroyImmediate(root);
+        var settings = new SerializedObject(AuthSetup.Settings);
+        settings.FindProperty("uiPrefab").objectReferenceValue = prefab;
+        settings.ApplyModifiedPropertiesWithoutUndo();
+        AssetDatabase.SaveAssetIfDirty(AuthSetup.Settings);
+        yield return new EnterPlayMode();
+        yield return null;
+        var ui = Object.FindFirstObjectByType<ValidationUI>();
+        Assert.That(ui, Is.Not.Null);
+        ui.Submit("pending");
+        Assert.That(AuthStateManager.Instance.State, Is.EqualTo(AuthState.Authenticating));
+        ui.Cancel();
+        Assert.That(AuthStateManager.Instance.State, Is.EqualTo(AuthState.Cancelled));
+        ui.Submit();
+        Assert.That(AuthStateManager.Instance.State, Is.EqualTo(AuthState.Authenticated));
+        ValidationBackend.Pending.SetResult(AuthResponse.Success("stale-subject"));
+        var deadline = Time.realtimeSinceStartup + 10;
+        while (SceneManager.GetActiveScene().path != AuthSetup.Settings.DeveloperScenePath && Time.realtimeSinceStartup < deadline)
+            yield return null;
+        Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(AuthSetup.Settings.DeveloperScenePath));
+        Assert.That(AuthStateManager.Instance.Response.SubjectId, Is.EqualTo("editor-validation-subject"));
+        yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
+    public IEnumerator FailureStaysInAuthScene()
+    {
+        SetBackend(null);
+        yield return new EnterPlayMode();
+        for (var i = 0; i < 10; i++) yield return null;
+        Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(AuthSetup.AuthScenePath));
+        Assert.That(AuthStateManager.Instance.State, Is.EqualTo(AuthState.Failed));
+        Assert.That(AuthStateManager.Instance.Response.ErrorCode, Is.EqualTo("backend_not_configured"));
+        Assert.That(SceneManager.GetSceneByPath(AuthSetup.Settings.DeveloperScenePath).isLoaded, Is.False);
+        yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
+    public IEnumerator SuccessLoadsDeveloperSceneAndDestroysAuthObjects()
+    {
+        var backend = ScriptableObject.CreateInstance<ValidationBackend>();
+        AssetDatabase.CreateAsset(backend, BackendPath);
+        SetBackend(backend);
+        Assert.Throws<BuildFailedException>(AuthSetup.ValidateSettings, "Editor simulation must not enter player builds");
+        yield return new EnterPlayMode();
+        var deadline = Time.realtimeSinceStartup + 10;
+        while (SceneManager.GetActiveScene().path != AuthSetup.Settings.DeveloperScenePath && Time.realtimeSinceStartup < deadline)
+            yield return null;
+        yield return null;
+        Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(AuthSetup.Settings.DeveloperScenePath));
+        Assert.That(AuthStateManager.Instance.State, Is.EqualTo(AuthState.Authenticated));
+        Assert.That(AuthStateManager.Instance.Response.SubjectId, Is.EqualTo("editor-validation-subject"));
+        Assert.That(Object.FindObjectsByType<AuthSceneController>(FindObjectsSortMode.None), Is.Empty);
+        Assert.That(Object.FindObjectsByType<AuthStateManager>(FindObjectsSortMode.None).Length, Is.EqualTo(1));
+        Assert.That(AuthStateManager.Instance.gameObject.transform.childCount, Is.Zero);
+        yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
+    public IEnumerator GlobalAndSeparateProfileSceneListsAutomaticallyRecover()
+    {
+        var original = EditorBuildSettings.globalScenes;
+        var profile = ScriptableObject.CreateInstance<BuildProfile>();
+        AssetDatabase.CreateAsset(profile, ProfilePath);
+        profile.overrideGlobalScenes = true;
+        try
+        {
+            // Deletion from global list must be restored by the scene-list event or polling.
+            EditorBuildSettings.globalScenes = original.Where(s => s.path != AuthSetup.AuthScenePath).ToArray();
+            // An inactive profile is also monitored; disable, move and duplicate AuthScene.
+            profile.scenes = new[] { new EditorBuildSettingsScene(AuthSetup.Settings.DeveloperScenePath, true),
+                new EditorBuildSettingsScene(AuthSetup.AuthScenePath, false), new EditorBuildSettingsScene(AuthSetup.AuthScenePath, true) };
+            EditorUtility.SetDirty(profile);
+            var deadline = EditorApplication.timeSinceStartup + 4;
+            while ((!IsCorrect(EditorBuildSettings.globalScenes) || !IsCorrect(profile.scenes)) && EditorApplication.timeSinceStartup < deadline)
+                yield return null;
+            Assert.That(IsCorrect(EditorBuildSettings.globalScenes), Is.True);
+            Assert.That(IsCorrect(profile.scenes), Is.True);
+            Assert.That(profile.scenes[1].path, Is.EqualTo(AuthSetup.Settings.DeveloperScenePath));
+        }
+        finally { EditorBuildSettings.globalScenes = original; AssetDatabase.DeleteAsset(ProfilePath); }
+    }
+
+    private static bool IsCorrect(EditorBuildSettingsScene[] scenes) =>
+        scenes.Length > 0 && scenes[0].enabled && scenes[0].path == AuthSetup.AuthScenePath && scenes.Count(s => s.path == AuthSetup.AuthScenePath) == 1;
+
+    private static void SetBackend(AuthBackendProvider backend)
+    {
+        var settings = new SerializedObject(AuthSetup.Settings);
+        settings.FindProperty("backend").objectReferenceValue = backend;
+        settings.ApplyModifiedPropertiesWithoutUndo();
+        AssetDatabase.SaveAssetIfDirty(AuthSetup.Settings);
+    }
+
+    [UnityTearDown]
+    public IEnumerator Cleanup()
+    {
+        if (Application.isPlaying) yield return new ExitPlayMode();
+        SetBackend(null);
+        var settings = new SerializedObject(AuthSetup.Settings);
+        settings.FindProperty("uiPrefab").objectReferenceValue = null;
+        settings.ApplyModifiedPropertiesWithoutUndo();
+        AssetDatabase.SaveAssetIfDirty(AuthSetup.Settings);
+        if (AssetDatabase.LoadMainAssetAtPath(UIPath) != null) AssetDatabase.DeleteAsset(UIPath);
+        if (AssetDatabase.LoadMainAssetAtPath(BackendPath) != null) AssetDatabase.DeleteAsset(BackendPath);
+        if (AssetDatabase.LoadMainAssetAtPath(ProfilePath) != null) AssetDatabase.DeleteAsset(ProfilePath);
+    }
+}

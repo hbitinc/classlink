@@ -1,0 +1,5 @@
+[*.{cs}]
+dotnet_diagnostic.IDE0130.severity = none
+
+[ProjectSettings/ProjectAuditorSettings.asset]
+trim_trailing_whitespace = false
