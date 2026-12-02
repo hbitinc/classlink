@@ -24,7 +24,7 @@ Runtime과 Editor는 별도 asmdef이며 플레이어에 UnityEditor 참조가 �
 Editor가 최초 설치 시 **활성 Build Profile의 기존 씬 목록에서 첫 번째 활성 콘텐츠 씬**을 개발사 시작 씬으로 기록합니다.
 활성 custom Profile이 없으면 전역 씬 목록을 사용합니다. 이 씬은 Assets 아래에 저장된 씬이어야 합니다.
 그 뒤 AuthScene을 활성 상태로 0번에 등록하고 Play 시작 씬도 지정합니다.
-이미 기록된 개발사 시작 씬과 SDK의 백엔드/UI 연결은 보존하며, 씬 순서를 바꿔도 자동으로 다른 시작 씬을 선택하지 않습니다.
+이미 기록된 개발사 시작 씬과 SDK의 백엔드 연결은 보존하며, 씬 순서를 바꿔도 자동으로 다른 시작 씬을 선택하지 않습니다.
 
 기존 활성 콘텐츠 씬이 없거나 에셋을 찾을 수 없으면 임의로 씬을 선택하지 않고 초기화를 기다립니다.
 일반 Unity Build Profiles에 정상적인 앱 시작 씬이 등록되면 Editor 이벤트/점검에서 초기화를 다시 시도합니다.
@@ -48,9 +48,10 @@ SDK 제거 시 생성된 설정과 빌드 목록의 AuthScene을 제거하고 `E
 
 - 패키지 `Runtime/Scenes/AuthScene.unity`의 `AuthSceneController`가 시작합니다.
 - 전용 빈 루트에 `AuthStateManager`를 만들고 그 객체만 `DontDestroyOnLoad`로 유지합니다.
-- UI 프리팹이 있으면 AuthScene 아래에 생성하고 `Submitted`/`CancelRequested`를 연결합니다.
-  프리팹 계층에는 `IAuthUI` 구현 MonoBehaviour가 정확히 하나 있어야 합니다.
-  이벤트 구독은 생성 후 이뤄지므로 UI는 `Awake`/`OnEnable`에서 제출하지 말고 사용자 입력 또는 이후 프레임에 제출하세요.
+- AuthScene에 배치된 `IAuthUI` 구현 MonoBehaviour의 `Submitted`/`CancelRequested`를 연결합니다.
+  같은 씬의 모든 루트와 자식을 확인하며 UI가 둘 이상이면 인증을 중단합니다.
+  다른 씬이나 영속 객체의 UI는 연결하지 않으며, UI를 동적으로 생성하지 않습니다.
+  이벤트 구독은 Start에서 이뤄지므로 UI는 `Awake`/`OnEnable`에서 제출하지 말고 사용자 입력 또는 이후 프레임에 제출하세요.
 - UI가 없으면 빈 `AuthRequest`로 한 번 시도합니다. 미지정 백엔드는 실패하고 AuthScene에 남습니다.
 - 실패·예외·null 응답·취소 시 개발사 씬을 로드하지 않습니다. UI에서 실패 후 재제출할 수 있습니다.
 - 동시 제출을 차단하고 취소된 이전 요청의 늦은 성공 응답을 무시합니다.
@@ -60,8 +61,9 @@ SDK 제거 시 생성된 설정과 빌드 목록의 AuthScene을 제거하고 `E
   완료된 요청의 백엔드 참조를 상태 관리자 필드에 보관하지 않습니다.
 
 AuthScene은 컨트롤러만 포함합니다. 카메라·Canvas·XR 리그·입력 시스템·리소스 디자인은 제공하지 않으므로
-기본 상태에서는 화면이 비어 있을 수 있습니다. 필요한 XR 리그와 인증 UI는 프로젝트 UI 프리팹에 구성하세요.
-프리팹/백엔드 구현에서 직접 영속화를 추가하면 그 객체의 수명은 구현자의 책임입니다.
+기본 상태에서는 화면이 비어 있을 수 있습니다. SDK 담당자가 필요한 인증 UI와 XR 리그를 AuthScene에 배치합니다.
+UI를 이루는 프리팹 인스턴스를 씬 안에 배치할 수 있지만, 별도 UI 프리팹 설정/동적 생성 경로는 제공하지 않습니다.
+UI/백엔드 구현에서 직접 영속화를 추가하면 그 객체의 수명은 구현자의 책임입니다.
 기존 콘텐츠 GameObject를 탐색하거나 비활성화·수정하지 않습니다.
 
 `AuthStateManager.Instance.State`, `.Response`, `.Changed`로 결과를 읽을 수 있습니다.
@@ -71,10 +73,14 @@ SDK가 생성한 영속 객체는 관리자 하나이며, 응답에는 subject I
 ## 백엔드와 UI 확장
 
 일반 사용자에게 백엔드/UI를 선택하게 하지 않습니다. 아래는 SDK 통합 담당자용 연결부입니다.
-SDK 담당자가 `Assets`에 `AuthBackendProvider` 파생 ScriptableObject와 `IAuthUI` 프리팹을 준비하고
-Editor 통합 코드에서 `AuthSetup.Apply(SceneAsset, AuthBackendProvider, GameObject)`로 연결합니다.
+SDK 담당자가 `Assets`에 `AuthBackendProvider` 파생 ScriptableObject를 준비하고
+Editor 통합 코드에서 `AuthSetup.Apply(SceneAsset, AuthBackendProvider)`로 백엔드를 연결합니다.
+인증 UI는 AuthScene에 직접 배치하고 `IAuthUI`를 구현합니다. 사용자에게 UI 에셋 선택을 요구하지 않습니다.
 이 API는 사용자 메뉴/설정 화면을 등록하지 않으며, 자동 초기화는 기존 연결을 덮어쓰지 않습니다.
-서버와 UI가 아직 구현되지 않은 기본 배포본은 빈 연결로 인증에 실패합니다.
+서버와 UI가 아직 구현되지 않은 기본 배포본은 빈 백엔드 연결로 인증에 실패합니다.
+AuthSettings에는 시작 씬 경로/GUID와 백엔드만 저장합니다. 별도의 초기화 완료 bool은 없으며,
+기록된 GUID/경로의 유무와 실제 씬 에셋으로 준비 상태를 판단합니다.
+기록된 씬이 없어져도 다른 씬을 임의로 시작 씬으로 선택하지 않습니다.
 이 타입은 `IAuthBackend.AuthenticateAsync(AuthRequest, CancellationToken)`를 구현합니다.
 취소 토큰을 전달하고 서버 검증이 완료된 경우에만 `AuthResponse.Success(subjectId)`를 반환하세요.
 실패는 `AuthResponse.Failure(errorCode)`로 반환합니다. 빈 subject ID는 성공으로 만들 수 없습니다.
@@ -112,7 +118,7 @@ AuthScene을 첫 항목으로 전달한 경우 Unity의 씬 빌드 순서에 의
 커스텀 빌드 스크립트는 `AuthSetup.EffectiveScenes()` 또는 동일한 올바른 전체 씬 목록을 전달하세요.
 
 AuthScene은 명시적 씬 목록으로 포함됩니다. 설정은 Assets의 `Resources/ClassLink/AuthSettings`에서 로드되며,
-참조하는 백엔드 에셋과 UI 프리팹/의존 리소스도 직렬화 참조로 빌드에 포함됩니다.
+백엔드 에셋은 설정 참조로, UI와 필수 리소스는 AuthScene의 씬 참조로 빌드에 포함됩니다.
 동일한 Resources 경로의 설정 중복은 빌드에서 차단합니다.
 
 빌드는 Unity의 기본 **Build Profiles / Build**를 사용합니다. SDK 전용 빌드 메뉴는 제공하지 않습니다.
@@ -140,10 +146,11 @@ python modules/auth/verification/verify_package.py
 패키지 검증은 JSON, asmdef 분리, meta/GUID 고유성, YAML 컨트롤러 참조를 검사합니다.
 
 검증 프로젝트: `modules/auth/samples/ClassLinkUnityAuth_Validation` (Unity **6000.3.23f1**).
-2026-12-02에 Runtime/Editor/테스트 전체 Unity 컴파일 및 **12개 테스트 통과**를 확인했습니다.
-패키지 7개 테스트 외에 샘플의 5개 통합 테스트가 실제 Play 모드 성공·실패 흐름,
+2026-12-02에 Runtime/Editor/테스트 전체 Unity 컴파일 및 **14개 테스트 통과**를 확인했습니다.
+패키지 7개 테스트 외에 샘플의 7개 통합 테스트가 실제 Play 모드 성공·실패 흐름,
 전환 후 관리자만 유지, 전역·별도 Profile 씬 목록 자동 복원, Editor 전용 백엔드 빌드 차단,
 설정 UI/메뉴 미등록 및 메뉴 없는 최초 자동 초기화를 검증합니다.
+씬 내부 UI 연결·중복 차단·전환 후 UI 제거와 기록된 시작 씬 누락 시 재선택 금지도 검사합니다.
 샘플은 ClassLink/Validation 메뉴도 등록하지 않습니다. Test Runner에서 패키지/샘플 테스트를 실행하거나
 SDK 담당자가 `ClassLinkValidation.Run`을 자동화 진입점으로 사용합니다. 결과는 `Logs/ClassLinkAuthTests.xml`에 기록합니다.
 검증 진입점은 샘플의 main 씬을 개발사 시작 씬으로 적용하고 백엔드/UI를 비우므로 검증 전용 프로젝트에서 사용하세요.

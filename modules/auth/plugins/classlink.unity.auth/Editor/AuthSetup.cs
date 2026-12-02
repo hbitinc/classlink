@@ -44,14 +44,14 @@ namespace ClassLink.Unity.Auth.Editor
             try
             {
                 var settings = Settings;
-                if (settings == null || !settings.SetupApplied)
+                if (settings == null || string.IsNullOrEmpty(settings.DeveloperSceneGuid))
                 {
                     // Preserve the project's existing entry point before inserting AuthScene.
                     // An empty/disabled scene list is not permission to guess a content scene.
                     var path = EffectiveScenes().FirstOrDefault(scene => scene != AuthScenePath);
                     var entry = AssetDatabase.LoadAssetAtPath<SceneAsset>(path ?? string.Empty);
                     if (entry == null || !path.StartsWith("Assets/", StringComparison.Ordinal)) return;
-                    Apply(entry, settings != null ? settings.Backend : null, settings != null ? settings.UIPrefab : null);
+                    Apply(entry, settings != null ? settings.Backend : null);
                     settings = Settings;
                 }
                 SyncDeveloperPath(settings);
@@ -83,16 +83,13 @@ namespace ClassLink.Unity.Auth.Editor
             AssetDatabase.SaveAssetIfDirty(settings);
         }
 
-        public static void Apply(SceneAsset developerScene, AuthBackendProvider backend, GameObject uiPrefab)
+        public static void Apply(SceneAsset developerScene, AuthBackendProvider backend)
         {
             var path = AssetDatabase.GetAssetPath(developerScene);
             if (developerScene == null || !path.StartsWith("Assets/", StringComparison.Ordinal) || path == AuthScenePath)
                 throw new InvalidOperationException("Assets 아래 개발사 시작 씬을 지정하세요.");
             if (AssetDatabase.LoadAssetAtPath<SceneAsset>(AuthScenePath) == null)
                 throw new InvalidOperationException("SDK AuthScene 또는 .meta가 없습니다. 패키지를 복구하세요.");
-            if (uiPrefab != null && (!PrefabUtility.IsPartOfPrefabAsset(uiPrefab) ||
-                uiPrefab.GetComponentsInChildren<MonoBehaviour>(true).Count(c => c is IAuthUI) != 1))
-                throw new InvalidOperationException("UI는 IAuthUI 구현이 정확히 하나인 프리팹이어야 합니다.");
             Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath));
             AssetDatabase.Refresh();
             var settings = Settings;
@@ -103,8 +100,6 @@ namespace ClassLink.Unity.Auth.Editor
             serialized.FindProperty("developerScenePath").stringValue = path;
             serialized.FindProperty("developerSceneGuid").stringValue = AssetDatabase.AssetPathToGUID(path);
             serialized.FindProperty("backend").objectReferenceValue = backend;
-            serialized.FindProperty("uiPrefab").objectReferenceValue = uiPrefab;
-            serialized.FindProperty("setupApplied").boolValue = true;
             serialized.ApplyModifiedProperties();
             AssetDatabase.SaveAssetIfDirty(settings);
             // Add the developer scene only to the global list. Profile-specific content remains explicit.
@@ -125,7 +120,7 @@ namespace ClassLink.Unity.Auth.Editor
         public static void ValidateSettings()
         {
             var settings = Settings;
-            if (settings == null || !settings.SetupApplied)
+            if (settings == null || string.IsNullOrEmpty(settings.DeveloperSceneGuid))
                 throw new BuildFailedException("ClassLink: automatic setup is not ready. Save and enable the project's entry scene in the regular Build Profiles scene list, then allow the Editor to initialize before building.");
             if (string.IsNullOrEmpty(AuthScenePath)) throw new BuildFailedException("ClassLink: SDK AuthScene is missing.");
             if (AssetDatabase.GUIDToAssetPath(settings.DeveloperSceneGuid) != settings.DeveloperScenePath ||
@@ -136,8 +131,6 @@ namespace ClassLink.Unity.Auth.Editor
                 .Where(p => p.Contains("/Resources/ClassLink/AuthSettings.asset")).ToArray();
             if (matches.Length != 1 || matches[0] != SettingsPath)
                 throw new BuildFailedException("ClassLink: Resources/ClassLink/AuthSettings must be unique at " + SettingsPath);
-            if (settings.UIPrefab != null && settings.UIPrefab.GetComponentsInChildren<MonoBehaviour>(true).Count(c => c is IAuthUI) != 1)
-                throw new BuildFailedException("ClassLink: UI prefab requires exactly one IAuthUI implementation.");
             if (settings.Backend != null && !CompilationPipeline.GetAssemblies(AssembliesType.Player)
                 .Any(assembly => assembly.name == settings.Backend.GetType().Assembly.GetName().Name))
                 throw new BuildFailedException("ClassLink: Editor-only backends cannot be included in player builds. Clear the simulation backend.");

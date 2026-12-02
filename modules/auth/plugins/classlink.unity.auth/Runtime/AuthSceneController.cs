@@ -15,18 +15,18 @@ namespace ClassLink.Unity.Auth
         {
             manager = AuthStateManager.GetOrCreate();
             settings = AuthSettings.Load();
-            if (settings == null || !settings.SetupApplied)
+            if (settings == null || !settings.HasEntryScene)
             { manager.Fail("settings_not_configured"); Debug.LogError("ClassLink: automatic setup is not ready; authentication cannot start."); return; }
-            if (settings.UIPrefab != null)
-            {
-                var instance = Instantiate(settings.UIPrefab, transform);
-                foreach (var component in instance.GetComponentsInChildren<MonoBehaviour>(true))
+            // Bind the SDK UI authored in this scene, including a Canvas on a separate root.
+            foreach (var root in gameObject.scene.GetRootGameObjects())
+                foreach (var component in root.GetComponentsInChildren<MonoBehaviour>(true))
                     if (component is IAuthUI candidate)
                     {
                         if (ui != null) { manager.Fail("multiple_auth_ui"); return; }
                         ui = candidate;
                     }
-                if (ui == null) { manager.Fail("auth_ui_interface_missing"); return; }
+            if (ui != null)
+            {
                 ui.Submitted += Submit;
                 ui.CancelRequested += Cancel;
                 manager.Changed += Present;

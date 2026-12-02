@@ -30,7 +30,7 @@ public static class ClassLinkValidation
     {
         try
         {
-            AuthSetup.Apply(AssetDatabase.LoadAssetAtPath<SceneAsset>("Assets/_Project/Scenes/main.unity"), null, null);
+            AuthSetup.Apply(AssetDatabase.LoadAssetAtPath<SceneAsset>("Assets/_Project/Scenes/main.unity"), null);
             AuthSetup.ValidateSettings();
             AuthScenePolicy.Validate(AuthSetup.EffectiveScenes(), AuthSetup.AuthScenePath, AuthSetup.Settings.DeveloperScenePath);
             var runner = ScriptableObject.CreateInstance<TestRunnerApi>();

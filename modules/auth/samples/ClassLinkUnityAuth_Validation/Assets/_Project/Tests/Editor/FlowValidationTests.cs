@@ -14,7 +14,52 @@ public sealed class FlowValidationTests
 {
     private const string BackendPath = "Assets/_Project/Tests/Editor/ValidationBackendTemp.asset";
     private const string ProfilePath = "Assets/_Project/Tests/Editor/ValidationProfileTemp.asset";
-    private const string UIPath = "Assets/_Project/Tests/Editor/ValidationUITemp.prefab";
+
+    [Test]
+    public void MissingRecordedSceneDoesNotSelectAnotherEntry()
+    {
+        var settings = AuthSetup.Settings;
+        var guid = settings.DeveloperSceneGuid;
+        var path = settings.DeveloperScenePath;
+        var serialized = new SerializedObject(settings);
+        try
+        {
+            serialized.FindProperty("developerSceneGuid").stringValue = "ffffffffffffffffffffffffffffffff";
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            AuthSetup.Repair();
+            AuthSetup.Repair();
+            Assert.That(settings.HasEntryScene, Is.False);
+            Assert.That(settings.DeveloperSceneGuid, Is.EqualTo("ffffffffffffffffffffffffffffffff"));
+            Assert.Throws<BuildFailedException>(AuthSetup.ValidateSettings);
+        }
+        finally
+        {
+            serialized.Update();
+            serialized.FindProperty("developerSceneGuid").stringValue = guid;
+            serialized.FindProperty("developerScenePath").stringValue = path;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            AssetDatabase.SaveAssetIfDirty(settings);
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator DuplicateSceneUIBlocksAuthentication()
+    {
+        SetBackend(null);
+        yield return new EnterPlayMode();
+        yield return null;
+        Object.Destroy(Object.FindFirstObjectByType<AuthSceneController>().gameObject);
+        yield return null;
+        new GameObject("First scene UI").AddComponent<ValidationUI>();
+        new GameObject("Second scene UI").AddComponent<ValidationUI>();
+        new GameObject("Validation auth entry").AddComponent<AuthSceneController>();
+        yield return null;
+        Assert.That(AuthStateManager.Instance.State, Is.EqualTo(AuthState.Failed));
+        Assert.That(AuthStateManager.Instance.Response.ErrorCode, Is.EqualTo("multiple_auth_ui"));
+        Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(AuthSetup.AuthScenePath));
+        Assert.That(SceneManager.GetSceneByPath(AuthSetup.Settings.DeveloperScenePath).isLoaded, Is.False);
+        yield return new ExitPlayMode();
+    }
 
     [Test]
     public void SetupWaitsForEntrySceneThenInitializesWithoutMenu()
@@ -36,10 +81,9 @@ public sealed class FlowValidationTests
             AuthSetup.Repair();
             var settings = AuthSetup.Settings;
             Assert.That(settings, Is.Not.Null);
-            Assert.That(settings.SetupApplied, Is.True);
+            Assert.That(settings.HasEntryScene, Is.True);
             Assert.That(settings.DeveloperScenePath, Is.EqualTo(entryPath));
             Assert.That(settings.Backend, Is.Null);
-            Assert.That(settings.UIPrefab, Is.Null);
             Assert.That(IsCorrect(EditorBuildSettings.globalScenes), Is.True);
             AuthSetup.Repair();
             Assert.That(AuthSetup.Settings, Is.SameAs(settings));
@@ -71,18 +115,17 @@ public sealed class FlowValidationTests
     {
         var backend = ScriptableObject.CreateInstance<ValidationBackend>();
         AssetDatabase.CreateAsset(backend, BackendPath);
-        SetBackend(backend);
-        var root = new GameObject("Validation UI");
-        root.AddComponent<ValidationUI>();
-        var prefab = PrefabUtility.SaveAsPrefabAsset(root, UIPath);
-        Object.DestroyImmediate(root);
-        var settings = new SerializedObject(AuthSetup.Settings);
-        settings.FindProperty("uiPrefab").objectReferenceValue = prefab;
-        settings.ApplyModifiedPropertiesWithoutUndo();
-        AssetDatabase.SaveAssetIfDirty(AuthSetup.Settings);
+        SetBackend(null);
         yield return new EnterPlayMode();
         yield return null;
-        var ui = Object.FindFirstObjectByType<ValidationUI>();
+        Object.Destroy(Object.FindFirstObjectByType<AuthSceneController>().gameObject);
+        yield return null;
+        SetBackend(AssetDatabase.LoadAssetAtPath<ValidationBackend>(BackendPath));
+        // Scene-owned UI on a separate root; there is no settings reference or prefab instantiation.
+        var root = new GameObject("Validation scene UI");
+        var ui = root.AddComponent<ValidationUI>();
+        new GameObject("Validation auth entry").AddComponent<AuthSceneController>();
+        yield return null;
         Assert.That(ui, Is.Not.Null);
         ui.Submit("pending");
         Assert.That(AuthStateManager.Instance.State, Is.EqualTo(AuthState.Authenticating));
@@ -94,8 +137,12 @@ public sealed class FlowValidationTests
         var deadline = Time.realtimeSinceStartup + 10;
         while (SceneManager.GetActiveScene().path != AuthSetup.Settings.DeveloperScenePath && Time.realtimeSinceStartup < deadline)
             yield return null;
+        yield return null;
         Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(AuthSetup.Settings.DeveloperScenePath));
         Assert.That(AuthStateManager.Instance.Response.SubjectId, Is.EqualTo("editor-validation-subject"));
+        Assert.That(Object.FindObjectsByType<ValidationUI>(FindObjectsSortMode.None), Is.Empty);
+        Assert.That(Object.FindObjectsByType<AuthSceneController>(FindObjectsSortMode.None), Is.Empty);
+        Assert.That(Object.FindObjectsByType<AuthStateManager>(FindObjectsSortMode.None).Length, Is.EqualTo(1));
         yield return new ExitPlayMode();
     }
 
@@ -174,11 +221,6 @@ public sealed class FlowValidationTests
     {
         if (Application.isPlaying) yield return new ExitPlayMode();
         SetBackend(null);
-        var settings = new SerializedObject(AuthSetup.Settings);
-        settings.FindProperty("uiPrefab").objectReferenceValue = null;
-        settings.ApplyModifiedPropertiesWithoutUndo();
-        AssetDatabase.SaveAssetIfDirty(AuthSetup.Settings);
-        if (AssetDatabase.LoadMainAssetAtPath(UIPath) != null) AssetDatabase.DeleteAsset(UIPath);
         if (AssetDatabase.LoadMainAssetAtPath(BackendPath) != null) AssetDatabase.DeleteAsset(BackendPath);
         if (AssetDatabase.LoadMainAssetAtPath(ProfilePath) != null) AssetDatabase.DeleteAsset(ProfilePath);
     }
