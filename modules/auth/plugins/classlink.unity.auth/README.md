@@ -85,6 +85,10 @@ EventSystem의 InputSystemUIInputModule과 AuthUI.inputactions는 Unity 기본 U
 SDK 통합 담당자가 선택한 Quest XR 런타임 및 입력 어댑터를 이 연결부에 통합해야 합니다.
 Input System 1.20.0과 UGUI 2.0.0이 패키지 의존성이며 Active Input Handling은 Input System을 지원해야 합니다.
 XR 플러그인/Android XR 초기화/기기 interaction profile은 이 패키지가 설치하거나 변경하지 않습니다.
+검증 프로젝트에는 Oculus XR Plugin/OpenXR 두 경로를 별도로 구성하는 개발 자동화가 있습니다.
+각 경로는 하나의 Android 로더와 앱 시작 시 XR 초기화를 사용하며 기본 저장 상태는 OpenXR입니다.
+SDK 자체는 특정 provider API를 호출하지 않고 공통 HMD/Input System 데이터를 사용합니다.
+Oculus/OpenXR 구성과 검사 결과는 검증 프로젝트 README 및 저장소 verification/REVIEW.md를 참고하세요.
 
 AuthUGUIView.ShowState는 IAuthUI 어댑터입니다. 요청 Payload에 6자리 코드를 전달합니다.
 invalid_code/capacity_exceeded/network_error/offline_expired/subscription_expired는 화면 분기를 위한 예시 오류 코드이며

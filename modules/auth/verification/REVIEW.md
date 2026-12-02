@@ -73,11 +73,48 @@ Library/Temp/Logs/Builds는 커밋하지 않으며 임시 테스트 씬/백엔�
 
 ## 제한
 
-실제 서버/라이선스 정책/오프라인 권한 검증/Quest XR 런타임과 실기 입력은 연결·검증하지 않았다.
-검증 프로젝트에는 Quest용 XR provider가 없으므로 Android 빌드가 성공해도 양안 표시/실기 동작 검증을 의미하지 않는다.
+실제 서버/라이선스 정책/오프라인 권한 검증/Quest 실기 입력은 연결·검증하지 않았다.
+검증 프로젝트에는 아래 Oculus/OpenXR provider 구성을 추가했다. Android 빌드가 성공해도 실기 동작 검증을 의미하지 않는다.
 일반 HMD pose와 UI 입력의 연결부를 제공하며 Meta SDK, 핸드 트래킹, 레이/커서 시각화는 포함하지 않는다.
 실기에서 초기 눈높이/방향 배치, 가독성, 양안 표시, 추적 손실/재중심, 포인터 및 클릭 정확도를 확인해야 한다.
 활성 custom override Profile 정상 Android 빌드, Domain/Scene Reload 비활성 조합,
 외부 빌드 플러그인의 모든 조합도 미검증이다.
 전역 초기화와 개발사 임의 씬 로드는 인증 전에 실행될 수 있으므로 서버 권한 검증이 별도로 필요하다.
 세션 복원/로그아웃/토큰 갱신/자동 네트워크 재시도/시간 제한은 이번 범위에 포함하지 않는다.
+
+## Oculus XR 구성 검증
+
+Unity 6.3 권장 릴리스 Oculus XR Plugin 4.5.6 및 XR Plug-in Management 4.6.1을 Validation 프로젝트에 설치했다.
+Android OculusLoader 한 개, Initialize XR on Startup, Multiview, Quest 2/Pro/3/3S를 구성했다.
+이 경로는 Unity Oculus XR Plugin 검증이며 Meta XR All-in-One SDK와 OVRInput 전용 어댑터의 검증은 포함하지 않는다.
+
+## OpenXR 구성 검증
+
+Unity 6.3 권장 릴리스 OpenXR Plugin 1.16.1을 Validation 프로젝트에 설치했다.
+Android OpenXRLoader 한 개, Initialize XR on Startup, Single Pass Instanced/Multi-view를 구성했다.
+Meta Quest Support와 Oculus Touch/Touch Pro/Touch Plus 프로필, Quest 2/Pro/3/3S 대상을 활성화했다.
+OpenXR의 공식 Project Validation 필수 오류는 0건이다.
+PoseControl/StickControl/입력 지연 최적화에 대한 선택적 권고는 현재 사용하는 위치/회전/트리거 연결과 별개로 남긴다.
+SSAO 권고는 템플릿 PC_Renderer에서 발생한다. Android 기본 Mobile_Renderer에는 해당 기능이 없다.
+
+두 경로 공통으로 IL2CPP/ARM64, Vulkan, Linear, 최소 API 29, GameActivity, Landscape Left,
+모바일 URP HDR 끄기/Render Scale 1/MSAA 4x를 적용했다.
+구성 에셋은 Assets/XR 아래, 전환·검증 도구는 전용 샘플 Editor 아래에 저장했다.
+두 provider를 함께 활성화하는 fallback에 의존하지 않으며 기본 저장 상태는 OpenXR이다.
+SDK 패키지는 Oculus/OpenXR provider 의존성·초기화·설정 변경 코드를 포함하지 않는다.
+개발사 프로젝트의 XR 정책을 유지하고, AuthScene 제거 때 XR을 종료하지 않는다.
+
+XR 패키지 설치 후 기존 19개 테스트가 다시 통과했다. Oculus/OpenXR의 Android ARM64/IL2CPP APK 빌드가 모두 성공했다.
+
+| 검증 | Oculus | OpenXR |
+| --- | --- | --- |
+| APK | ClassLinkAuthValidation-Oculus.apk | ClassLinkAuthValidation-OpenXR.apk |
+| 파일 크기 | 52,098,266바이트 | 47,961,254바이트 |
+| provider 네이티브 라이브러리 | libOculusXRPlugin.so | libUnityOpenXR.so |
+| ABI / IL2CPP | arm64-v8a / libil2cpp.so 확인 | arm64-v8a / libil2cpp.so 확인 |
+| AndroidManifest | VR 카테고리·headtracking·4개 Quest 대상 확인 | VR 카테고리·headtracking·4개 Quest 대상 확인 |
+
+APK 내부 AndroidManifest는 aapt로 직접 검사하고 Logs/ClassLinkXRManifest-*.txt에 기록했다.
+빌드 후 Android 로더가 OpenXR 한 개로 복원됐음을 저장된 GUID까지 확인했다.
+설치 과정에서 생성된 미등록 Oculus 설정 중복 에셋은 참조가 없음을 확인하고 제거했다.
+실기 설치·실행은 앞선 사용자 중지 요청 이후 재개하지 않았다. Quest 양안 표시/추적/입력 및 전환은 미검증이다.

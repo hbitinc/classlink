@@ -35,6 +35,10 @@ public static class ClassLinkValidation
         if (action == "ui") { AuthUIAuthoring.Build(); Run(); }
         else if (action == "capture-ui") AuthUIAuthoring.CaptureAllScreens();
         else if (action == "android") BuildAndroid();
+        else if (action == "xr-setup") ClassLinkXRValidation.ValidateBoth();
+        else if (action == "xr-openxr") ClassLinkXRValidation.Configure(ClassLinkXRValidation.Provider.OpenXR);
+        else if (action == "xr-oculus") ClassLinkXRValidation.Configure(ClassLinkXRValidation.Provider.Oculus);
+        else if (action == "android-xr") ClassLinkXRValidation.BuildBoth();
         else Run();
     }
 

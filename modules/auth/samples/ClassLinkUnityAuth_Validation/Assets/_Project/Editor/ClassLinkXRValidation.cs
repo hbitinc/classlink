@@ -1,0 +1,201 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using ClassLink.Unity.Auth.Editor;
+using Unity.XR.Oculus;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
+using UnityEditor.XR.Management;
+using UnityEditor.XR.Management.Metadata;
+using UnityEditor.XR.OpenXR;
+using UnityEditor.XR.OpenXR.Features;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.XR.Management;
+using UnityEngine.XR.OpenXR;
+using UnityEngine.XR.OpenXR.Features;
+using UnityEngine.XR.OpenXR.Features.Interactions;
+using UnityEngine.XR.OpenXR.Features.MetaQuestSupport;
+
+// Dedicated validation project tooling. Never shipped in the SDK or executed in consumer projects.
+public static class ClassLinkXRValidation
+{
+    public enum Provider { OpenXR, Oculus }
+    private const string GeneralPath = "Assets/XR/XRGeneralSettingsPerBuildTarget.asset";
+    private const string OculusKey = "Unity.XR.Oculus.Settings";
+
+    public static void Configure(Provider provider)
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode || BuildPipeline.isBuildingPlayer)
+            throw new InvalidOperationException("Stop Play/build before changing the validation XR provider.");
+        Directory.CreateDirectory("Assets/XR/Settings");
+        Directory.CreateDirectory("Logs");
+        AssetDatabase.Refresh();
+        if (!EditorBuildSettings.TryGetConfigObject(XRGeneralSettings.k_SettingsKey, out XRGeneralSettingsPerBuildTarget store))
+        {
+            store = AssetDatabase.LoadAssetAtPath<XRGeneralSettingsPerBuildTarget>(GeneralPath);
+            if (store == null)
+            {
+                store = ScriptableObject.CreateInstance<XRGeneralSettingsPerBuildTarget>();
+                AssetDatabase.CreateAsset(store, GeneralPath);
+            }
+            EditorBuildSettings.AddConfigObject(XRGeneralSettings.k_SettingsKey, store, true);
+        }
+        foreach (var target in new[] { BuildTargetGroup.Android, BuildTargetGroup.Standalone })
+        {
+            if (!store.HasSettingsForBuildTarget(target)) store.CreateDefaultSettingsForBuildTarget(target);
+            if (!store.HasManagerSettingsForBuildTarget(target)) store.CreateDefaultManagerSettingsForBuildTarget(target);
+            var general = store.SettingsForBuildTarget(target);
+            general.InitManagerOnStart = target == BuildTargetGroup.Android;
+            general.Manager.automaticLoading = target == BuildTargetGroup.Android;
+            general.Manager.automaticRunning = target == BuildTargetGroup.Android;
+            // Editor tests use a flat preview; Android initializes its provider before AuthScene starts.
+            if (!general.Manager.TrySetLoaders(new List<XRLoader>())) throw new InvalidOperationException("Cannot clear XR loaders.");
+            EditorUtility.SetDirty(general);
+            EditorUtility.SetDirty(general.Manager);
+        }
+        var manager = store.ManagerSettingsForBuildTarget(BuildTargetGroup.Android);
+        var loader = provider == Provider.OpenXR ? typeof(OpenXRLoader) : typeof(OculusLoader);
+        if (!XRPackageMetadataStore.AssignLoader(manager, loader.FullName, BuildTargetGroup.Android))
+            throw new InvalidOperationException("Cannot assign " + loader.FullName);
+        EditorUtility.SetDirty(store);
+
+        ConfigureOpenXR();
+        ConfigureOculus();
+        PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+        PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+        PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel29;
+        PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.GameActivity;
+        PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+        PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan });
+        PlayerSettings.colorSpace = ColorSpace.Linear;
+        PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
+        var mobilePipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/Settings/Mobile_RPAsset.asset");
+        if (mobilePipeline == null) throw new InvalidOperationException("Validation mobile URP asset is missing.");
+        mobilePipeline.msaaSampleCount = 4;
+        mobilePipeline.renderScale = 1;
+        mobilePipeline.supportsHDR = false;
+        EditorUtility.SetDirty(mobilePipeline);
+        AssetDatabase.SaveAssets();
+        AuthSetup.Repair();
+        Debug.Log("ClassLink validation: Android XR provider set to " + provider + ".");
+    }
+
+    private static void ConfigureOpenXR()
+    {
+        // Public helper also creates/registers the package settings and discovers serialized feature assets.
+        FeatureHelpers.RefreshFeatures(BuildTargetGroup.Android);
+        var settings = OpenXRSettings.GetSettingsForBuildTargetGroup(BuildTargetGroup.Android);
+        if (settings == null) throw new InvalidOperationException("OpenXR settings could not be created.");
+        settings.renderMode = OpenXRSettings.RenderMode.SinglePassInstanced;
+        settings.depthSubmissionMode = OpenXRSettings.DepthSubmissionMode.None;
+        Enable<OculusTouchControllerProfile>(settings);
+        Enable<MetaQuestTouchProControllerProfile>(settings);
+        Enable<MetaQuestTouchPlusControllerProfile>(settings);
+        var quest = Enable<MetaQuestFeature>(settings);
+        quest.ForceRemoveInternetPermission = false;
+        quest.AddTargetDevice("quest2", "Quest 2", true);
+        quest.AddTargetDevice("cambria", "Quest Pro", true);
+        quest.AddTargetDevice("eureka", "Quest 3", true);
+        quest.AddTargetDevice("quest3s", "Quest 3S", true);
+        // AddTargetDevice preserves existing flags. Explicitly enable the supported validation devices.
+        var serialized = new SerializedObject(quest);
+        var devices = serialized.FindProperty("targetDevices");
+        if (devices == null) throw new InvalidOperationException("Pinned OpenXR target-device schema changed.");
+        for (var i = 0; i < devices.arraySize; i++)
+        {
+            var device = devices.GetArrayElementAtIndex(i);
+            var name = device.FindPropertyRelative("manifestName").stringValue;
+            device.FindPropertyRelative("enabled").boolValue = name == "quest2" || name == "cambria" || name == "eureka" || name == "quest3s";
+        }
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        EditorUtility.SetDirty(quest);
+        EditorUtility.SetDirty(settings);
+    }
+
+    private static T Enable<T>(OpenXRSettings settings) where T : OpenXRFeature
+    {
+        var feature = settings.GetFeature<T>();
+        if (feature == null) throw new InvalidOperationException("OpenXR feature missing: " + typeof(T).FullName);
+        feature.enabled = true;
+        EditorUtility.SetDirty(feature);
+        return feature;
+    }
+
+    private static void ConfigureOculus()
+    {
+        if (!EditorBuildSettings.TryGetConfigObject(OculusKey, out OculusSettings settings))
+        {
+            const string path = "Assets/XR/Settings/Oculus Settings.asset";
+            settings = AssetDatabase.LoadAssetAtPath<OculusSettings>(path);
+            if (settings == null)
+            {
+                settings = ScriptableObject.CreateInstance<OculusSettings>();
+                AssetDatabase.CreateAsset(settings, path);
+            }
+            EditorBuildSettings.AddConfigObject(OculusKey, settings, true);
+        }
+        settings.m_StereoRenderingModeAndroid = OculusSettings.StereoRenderingModeAndroid.Multiview;
+        settings.TargetQuest2 = settings.TargetQuestPro = settings.TargetQuest3 = settings.TargetQuest3S = true;
+        EditorUtility.SetDirty(settings);
+    }
+
+    public static void Validate(Provider provider)
+    {
+        var general = XRGeneralSettingsPerBuildTarget.XRGeneralSettingsForBuildTarget(BuildTargetGroup.Android);
+        var expected = provider == Provider.OpenXR ? typeof(OpenXRLoader) : typeof(OculusLoader);
+        if (general == null || !general.InitManagerOnStart || general.Manager == null ||
+            general.Manager.activeLoaders.Count != 1 || general.Manager.activeLoaders[0].GetType() != expected)
+            throw new InvalidOperationException("Expected exactly one Android XR loader with initialization on startup: " + provider);
+        var issues = new List<OpenXRFeature.ValidationRule>();
+        if (provider == Provider.OpenXR) OpenXRProjectValidation.GetCurrentValidationIssues(issues, BuildTargetGroup.Android);
+        var errors = issues.Where(issue => issue.error).Select(issue => issue.message).ToArray();
+        File.WriteAllLines("Logs/ClassLinkXRValidation-" + provider + ".txt",
+            new[] { "Loader: " + expected.FullName, "Initialize XR on Startup: true", "Errors: " + errors.Length }
+                .Concat(issues.Select(issue => (issue.error ? "ERROR: " : "NOTE: ") + issue.message)));
+        if (errors.Length > 0) throw new InvalidOperationException(string.Join("\n", errors));
+        AuthScenePolicy.Validate(AuthSetup.EffectiveScenes(), AuthSetup.AuthScenePath);
+    }
+
+    public static void ValidateBoth()
+    {
+        try
+        {
+            foreach (var provider in new[] { Provider.Oculus, Provider.OpenXR }) { Configure(provider); Validate(provider); }
+        }
+        finally { Configure(Provider.OpenXR); }
+        Debug.Log("ClassLink validation: Oculus and OpenXR settings passed; OpenXR is active.");
+    }
+
+    public static void BuildBoth()
+    {
+        if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
+            throw new InvalidOperationException("Switch the validation project to Android before building XR variants.");
+        Directory.CreateDirectory("Builds");
+        var previousBundle = EditorUserBuildSettings.buildAppBundle;
+        try
+        {
+            EditorUserBuildSettings.buildAppBundle = false;
+            foreach (var provider in new[] { Provider.Oculus, Provider.OpenXR })
+            {
+                Configure(provider);
+                Validate(provider);
+                var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+                {
+                    scenes = AuthSetup.EffectiveScenes(), target = BuildTarget.Android,
+                    locationPathName = "Builds/ClassLinkAuthValidation-" + provider + ".apk", options = BuildOptions.None
+                });
+                File.WriteAllText("Logs/ClassLinkXRBuild-" + provider + ".txt", report.summary.result + "\n" + report.SummarizeErrors());
+                if (report.summary.result != BuildResult.Succeeded) throw new InvalidOperationException(provider + " APK build failed.");
+            }
+        }
+        finally
+        {
+            EditorUserBuildSettings.buildAppBundle = previousBundle;
+            Configure(Provider.OpenXR);
+        }
+    }
+}
