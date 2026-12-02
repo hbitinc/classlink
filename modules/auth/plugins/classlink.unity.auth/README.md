@@ -18,31 +18,31 @@ Unity Package Manager에서 **Install package from disk**로 이 폴더의 `pack
 Runtime과 Editor는 별도 asmdef이며 플레이어에 UnityEditor 참조가 들어가지 않습니다.
 사용자 asmdef에서 SDK 타입을 사용하려면 `ClassLink.Unity.Auth`를 참조하세요.
 
-## 설정 적용
+## 자동 초기 설정
 
-1. 개발사 시작 씬을 프로젝트 `Assets`에 저장합니다.
-2. **ClassLink > Auth > Settings** 또는 **Project Settings > ClassLink Auth**를 엽니다.
-3. 개발사 시작 씬, 선택적인 `AuthBackendProvider` 에셋과 `IAuthUI` 프리팹을 지정합니다.
-4. **초기 설정 / 변경 적용**을 누릅니다.
-5. 별도 씬 목록을 쓰는 각 Build Profile에도 개발사 시작 씬을 활성화합니다.
-6. **활성 Build Profile 검증**을 실행합니다.
+패키지 설치 후 별도의 설정 화면이나 ClassLink 메뉴를 사용하지 않습니다.
+Editor가 최초 설치 시 **활성 Build Profile의 기존 씬 목록에서 첫 번째 활성 콘텐츠 씬**을 개발사 시작 씬으로 기록합니다.
+활성 custom Profile이 없으면 전역 씬 목록을 사용합니다. 이 씬은 Assets 아래에 저장된 씬이어야 합니다.
+그 뒤 AuthScene을 활성 상태로 0번에 등록하고 Play 시작 씬도 지정합니다.
+이미 기록된 개발사 시작 씬과 SDK의 백엔드/UI 연결은 보존하며, 씬 순서를 바꿔도 자동으로 다른 시작 씬을 선택하지 않습니다.
 
-**설정 적용 시 기존 씬 인덱스가 변경됩니다.** AuthScene을 활성 상태로 목록의 0번에 삽입합니다.
-기존 `LoadScene(0)` 등의 하드코딩은 수정하고 씬 경로 또는 GUID 기반 설정을 사용하세요.
-개발사 시작 씬은 `Assets/ClassLink/Resources/ClassLink/AuthSettings.asset`에 별도로 저장합니다.
-백엔드/UI 참조도 같은 에셋에 저장합니다. 이 파일과 생성된 폴더의 `.meta`를 프로젝트 저장소에 커밋하세요.
-SDK 패키지 안에는 프로젝트별 설정을 쓰지 않습니다. 인증 정보나 비밀 키를 설정 에셋에 저장하지 마세요.
+기존 활성 콘텐츠 씬이 없거나 에셋을 찾을 수 없으면 임의로 씬을 선택하지 않고 초기화를 기다립니다.
+일반 Unity Build Profiles에 정상적인 앱 시작 씬이 등록되면 Editor 이벤트/점검에서 초기화를 다시 시도합니다.
+초기화가 끝나지 않았거나 필수 씬이 누락되면 인증과 빌드를 실패 처리합니다.
 
-설정 적용 후 전역 목록 및 `Assets` 아래 모든 Build Profile의 override 씬 목록에서 AuthScene의
-이동·목록 삭제·비활성화·중복을 자동 복원합니다. 전역 변경 이벤트와 1초 주기 Profile 점검을 사용합니다.
-재진입 가드와 동일성 비교로 이벤트 재귀와 불필요한 반복 저장을 방지합니다.
-다른 씬의 순서·활성 상태는 유지합니다. 초기 적용 때 전역 목록에 없는 개발사 씬만 추가합니다.
-이미 등록되어 있으나 비활성화된 개발사 씬은 직접 활성화해야 합니다.
-씬 목록 삭제와 패키지 파일 자체 삭제는 다릅니다. 패키지 AuthScene 또는 `.meta` 삭제는 패키지를 복구해야 하며 빌드는 실패합니다.
+**SDK 설치 시 기존 씬 인덱스가 변경됩니다.** AuthScene이 0번에 삽입되므로 기존 `LoadScene(0)` 등의 하드코딩을 확인하고 씬 경로/GUID를 사용하세요.
+이 변경은 최초 자동 적용 로그에도 표시합니다.
+자동 생성 설정은 `Assets/ClassLink/Resources/ClassLink/AuthSettings.asset`에 저장하며 `.meta`와 함께 커밋합니다.
+설정 필드는 일반 Inspector에 노출하지 않습니다. SDK 패키지 안에는 프로젝트별 설정을 쓰지 않습니다.
+인증 정보나 비밀 키를 설정 에셋에 저장하지 마세요.
 
-Editor Play 시작 씬도 AuthScene으로 지정합니다. 개발사 씬 GUID로 경로를 추적해 씬 이동을 반영합니다.
-Play 중/빌드 중에는 목록을 수정하지 않습니다. SDK 제거 시 설정 에셋과 빌드 목록의 AuthScene 항목을 제거하고
-`EditorSceneManager.playModeStartScene`도 프로젝트 정책에 맞게 재설정하세요.
+초기화 후 전역 목록 및 Assets 아래 모든 Build Profile의 override 씬 목록에서 AuthScene의 이동·목록 삭제·비활성화·중복을 자동 복원합니다.
+전역 변경 이벤트와 1초 주기 Profile 점검, 재진입 가드와 동일성 비교를 사용합니다.
+다른 콘텐츠 씬의 순서·활성 상태는 유지하므로 별도 Profile에 기록된 개발사 씬이 없으면 빌드 검증에서 차단합니다.
+패키지 AuthScene 또는 `.meta` 자체가 삭제되면 패키지 복구가 필요합니다.
+
+개발사 씬은 GUID로 경로 이동을 추적합니다. Play 중/빌드 중에는 목록을 수정하지 않습니다.
+SDK 제거 시 생성된 설정과 빌드 목록의 AuthScene을 제거하고 `EditorSceneManager.playModeStartScene`도 재설정하세요.
 
 ## Runtime 동작
 
@@ -70,7 +70,11 @@ SDK가 생성한 영속 객체는 관리자 하나이며, 응답에는 subject I
 
 ## 백엔드와 UI 확장
 
-`Assets`에 `AuthBackendProvider` 파생 ScriptableObject를 구현하고 에셋으로 만들어 설정에 연결합니다.
+일반 사용자에게 백엔드/UI를 선택하게 하지 않습니다. 아래는 SDK 통합 담당자용 연결부입니다.
+SDK 담당자가 `Assets`에 `AuthBackendProvider` 파생 ScriptableObject와 `IAuthUI` 프리팹을 준비하고
+Editor 통합 코드에서 `AuthSetup.Apply(SceneAsset, AuthBackendProvider, GameObject)`로 연결합니다.
+이 API는 사용자 메뉴/설정 화면을 등록하지 않으며, 자동 초기화는 기존 연결을 덮어쓰지 않습니다.
+서버와 UI가 아직 구현되지 않은 기본 배포본은 빈 연결로 인증에 실패합니다.
 이 타입은 `IAuthBackend.AuthenticateAsync(AuthRequest, CancellationToken)`를 구현합니다.
 취소 토큰을 전달하고 서버 검증이 완료된 경우에만 `AuthResponse.Success(subjectId)`를 반환하세요.
 실패는 `AuthResponse.Failure(errorCode)`로 반환합니다. 빈 subject ID는 성공으로 만들 수 없습니다.
@@ -111,16 +115,10 @@ AuthScene은 명시적 씬 목록으로 포함됩니다. 설정은 Assets의 `Re
 참조하는 백엔드 에셋과 UI 프리팹/의존 리소스도 직렬화 참조로 빌드에 포함됩니다.
 동일한 Resources 경로의 설정 중복은 빌드에서 차단합니다.
 
-**ClassLink > Auth > Build Quest APK**:
-
-1. Unity Android Build Support와 SDK/NDK/OpenJDK를 설치합니다.
-2. Android/Quest Build Profile로 전환하고 IL2CPP, ARM64를 설정합니다.
-3. 프로젝트에 맞는 XR 플러그인/OpenXR/Meta 설정, 패키지 ID, 최소 API, 서명 등을 설정합니다.
-4. 메뉴에서 APK 저장 위치를 선택합니다.
-
-메뉴는 활성 Profile의 씬 목록을 사용하고 APK 모드를 잠시 적용한 후 원래 AAB 설정을 복구합니다.
-XR 플러그인 설치나 Android/입력/렌더링 설정을 자동 결정하지 않습니다. 이 메뉴는 Quest 하드웨어 호환성을 인증하지 않습니다.
-활성 Profile의 플랫폼별 Player Settings/서명 등 최종 결과는 실제 장치로 확인하세요.
+빌드는 Unity의 기본 **Build Profiles / Build**를 사용합니다. SDK 전용 빌드 메뉴는 제공하지 않습니다.
+Quest 배포를 위한 Android Build Support, SDK/NDK/OpenJDK, IL2CPP/ARM64,
+XR 플러그인/OpenXR/Meta, 패키지 ID/API/서명은 SDK 통합 담당자가 배포 프로젝트에 준비합니다.
+이번 변경은 서버 방식이나 VR 입력/XR 설정을 임의로 결정하지 않습니다.
 
 ## 검증
 
@@ -142,12 +140,14 @@ python modules/auth/verification/verify_package.py
 패키지 검증은 JSON, asmdef 분리, meta/GUID 고유성, YAML 컨트롤러 참조를 검사합니다.
 
 검증 프로젝트: `modules/auth/samples/ClassLinkUnityAuth_Validation` (Unity **6000.3.23f1**).
-2026-12-01에 Runtime/Editor/테스트 전체 Unity 컴파일 및 **10개 테스트 통과**를 확인했습니다.
-패키지 6개 테스트 외에 샘플의 4개 통합 테스트가 실제 Play 모드 성공·실패 흐름,
-전환 후 관리자만 유지, 전역·별도 Profile 씬 목록 자동 복원, Editor 전용 백엔드 빌드 차단을 검증합니다.
-샘플의 **ClassLink > Validation > Run SDK Tests**로 재실행하며 결과는 `Logs/ClassLinkAuthTests.xml`에 기록합니다.
-이 메뉴는 샘플의 main 씬을 개발사 시작 씬으로 적용하고 백엔드/UI를 비워 검증하므로 검증 전용 프로젝트에서 사용하세요.
-실제 `BuildPipeline.BuildPlayer`에 AuthScene 없는 목록을 전달했을 때 SDK가 빌드를 차단했고,
+2026-12-02에 Runtime/Editor/테스트 전체 Unity 컴파일 및 **12개 테스트 통과**를 확인했습니다.
+패키지 7개 테스트 외에 샘플의 5개 통합 테스트가 실제 Play 모드 성공·실패 흐름,
+전환 후 관리자만 유지, 전역·별도 Profile 씬 목록 자동 복원, Editor 전용 백엔드 빌드 차단,
+설정 UI/메뉴 미등록 및 메뉴 없는 최초 자동 초기화를 검증합니다.
+샘플은 ClassLink/Validation 메뉴도 등록하지 않습니다. Test Runner에서 패키지/샘플 테스트를 실행하거나
+SDK 담당자가 `ClassLinkValidation.Run`을 자동화 진입점으로 사용합니다. 결과는 `Logs/ClassLinkAuthTests.xml`에 기록합니다.
+검증 진입점은 샘플의 main 씬을 개발사 시작 씬으로 적용하고 백엔드/UI를 비우므로 검증 전용 프로젝트에서 사용하세요.
+2026-12-01의 빌드 검증에서는 실제 `BuildPipeline.BuildPlayer`에 AuthScene 없는 목록을 전달했을 때 SDK가 빌드를 차단했고,
 정상 목록으로 **Android ARM64/IL2CPP APK 생성 성공**을 확인했습니다.
 생성물은 샘플의 `Builds/ClassLinkAuthValidation.apk`이며 빌드/음성 검증 로그는 `Logs`에 있습니다.
 APK의 ARM64 `libil2cpp.so`/`libunity.so`와 Android manifest를 확인했고,

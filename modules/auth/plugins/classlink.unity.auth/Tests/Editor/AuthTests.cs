@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -10,6 +11,16 @@ namespace ClassLink.Unity.Auth.Editor.Tests
 {
     public class AuthTests
     {
+        [Test]
+        public void NoClassLinkMenuOrSDKSettingsPageIsRegistered()
+        {
+            var menuPaths = TypeCache.GetMethodsWithAttribute<MenuItem>()
+                .SelectMany(method => method.GetCustomAttributes(typeof(MenuItem), false).Cast<MenuItem>())
+                .Select(menu => menu.menuItem);
+            Assert.That(menuPaths.Any(path => path.StartsWith("ClassLink/", StringComparison.Ordinal)), Is.False);
+            Assert.That(TypeCache.GetMethodsWithAttribute<SettingsProviderAttribute>()
+                .Any(method => method.DeclaringType.Assembly == typeof(AuthSetup).Assembly), Is.False);
+        }
         [Test]
         public void RepairPreservesContentAndIsIdempotent()
         {

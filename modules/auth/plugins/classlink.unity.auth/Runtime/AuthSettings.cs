@@ -7,8 +7,8 @@ namespace ClassLink.Unity.Auth
         public const string ResourcePath = "ClassLink/AuthSettings";
         [SerializeField, HideInInspector] private string developerScenePath;
         [SerializeField, HideInInspector] private string developerSceneGuid;
-        [SerializeField] private AuthBackendProvider backend;
-        [SerializeField] private GameObject uiPrefab;
+        [SerializeField, HideInInspector] private AuthBackendProvider backend;
+        [SerializeField, HideInInspector] private GameObject uiPrefab;
         [SerializeField, HideInInspector] private bool setupApplied;
 
         public string DeveloperScenePath => developerScenePath;

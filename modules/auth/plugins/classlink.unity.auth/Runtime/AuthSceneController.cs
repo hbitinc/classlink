@@ -16,7 +16,7 @@ namespace ClassLink.Unity.Auth
             manager = AuthStateManager.GetOrCreate();
             settings = AuthSettings.Load();
             if (settings == null || !settings.SetupApplied)
-            { manager.Fail("settings_not_configured"); Debug.LogError("ClassLink: apply setup in Project Settings."); return; }
+            { manager.Fail("settings_not_configured"); Debug.LogError("ClassLink: automatic setup is not ready; authentication cannot start."); return; }
             if (settings.UIPrefab != null)
             {
                 var instance = Instantiate(settings.UIPrefab, transform);

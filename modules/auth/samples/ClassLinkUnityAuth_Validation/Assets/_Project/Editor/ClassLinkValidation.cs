@@ -26,7 +26,6 @@ public static class ClassLinkValidation
         else Run();
     }
 
-    [MenuItem("ClassLink/Validation/Run SDK Tests")]
     public static void Run()
     {
         try
@@ -51,7 +50,6 @@ public static class ClassLinkValidation
         }
     }
 
-    [MenuItem("ClassLink/Validation/Build Android Validation APK")]
     public static void BuildAndroid()
     {
         if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)

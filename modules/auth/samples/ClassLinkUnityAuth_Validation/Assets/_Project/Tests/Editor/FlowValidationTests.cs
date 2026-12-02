@@ -16,6 +16,56 @@ public sealed class FlowValidationTests
     private const string ProfilePath = "Assets/_Project/Tests/Editor/ValidationProfileTemp.asset";
     private const string UIPath = "Assets/_Project/Tests/Editor/ValidationUITemp.prefab";
 
+    [Test]
+    public void SetupWaitsForEntrySceneThenInitializesWithoutMenu()
+    {
+        const string backup = "Assets/_Project/Tests/Editor/ValidationSettingsTemp.asset";
+        RestoreSettingsBackup(backup);
+        var original = EditorBuildSettings.globalScenes;
+        var entryPath = AuthSetup.Settings.DeveloperScenePath;
+        try
+        {
+            // This sample uses the global list. Disabled content must never be guessed as entry.
+            Assert.That(BuildProfile.GetActiveBuildProfile(), Is.Null);
+            EditorBuildSettings.globalScenes = new[] { new EditorBuildSettingsScene(entryPath, false) };
+            Assert.That(AssetDatabase.MoveAsset(AuthSetup.SettingsPath, backup), Is.Empty);
+            AuthSetup.Repair();
+            Assert.That(AuthSetup.Settings, Is.Null);
+
+            EditorBuildSettings.globalScenes = new[] { new EditorBuildSettingsScene(entryPath, true) };
+            AuthSetup.Repair();
+            var settings = AuthSetup.Settings;
+            Assert.That(settings, Is.Not.Null);
+            Assert.That(settings.SetupApplied, Is.True);
+            Assert.That(settings.DeveloperScenePath, Is.EqualTo(entryPath));
+            Assert.That(settings.Backend, Is.Null);
+            Assert.That(settings.UIPrefab, Is.Null);
+            Assert.That(IsCorrect(EditorBuildSettings.globalScenes), Is.True);
+            AuthSetup.Repair();
+            Assert.That(AuthSetup.Settings, Is.SameAs(settings));
+            AuthSetup.ValidateSettings();
+        }
+        finally
+        {
+            RestoreSettingsBackup(backup);
+            EditorBuildSettings.globalScenes = original;
+            AuthSetup.Repair();
+        }
+    }
+
+    private static void RestoreSettingsBackup(string backup)
+    {
+        if (AssetDatabase.LoadMainAssetAtPath(backup) == null) return;
+        // Batch the swap so automatic initialization cannot fill the temporary deletion gap.
+        AssetDatabase.StartAssetEditing();
+        try
+        {
+            AssetDatabase.DeleteAsset(AuthSetup.SettingsPath);
+            Assert.That(AssetDatabase.MoveAsset(backup, AuthSetup.SettingsPath), Is.Empty);
+        }
+        finally { AssetDatabase.StopAssetEditing(); }
+    }
+
     [UnityTest]
     public IEnumerator CancelledUIRequestCanRetryBeforeBackendCompletes()
     {

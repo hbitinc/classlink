@@ -39,11 +39,21 @@ namespace ClassLink.Unity.Auth.Editor
         public static void Repair()
         {
             if (repairing || EditorApplication.isPlayingOrWillChangePlaymode || BuildPipeline.isBuildingPlayer) return;
-            var settings = Settings;
-            if (settings == null || !settings.SetupApplied || string.IsNullOrEmpty(AuthScenePath)) return;
+            if (string.IsNullOrEmpty(AuthScenePath)) return;
             repairing = true;
             try
             {
+                var settings = Settings;
+                if (settings == null || !settings.SetupApplied)
+                {
+                    // Preserve the project's existing entry point before inserting AuthScene.
+                    // An empty/disabled scene list is not permission to guess a content scene.
+                    var path = EffectiveScenes().FirstOrDefault(scene => scene != AuthScenePath);
+                    var entry = AssetDatabase.LoadAssetAtPath<SceneAsset>(path ?? string.Empty);
+                    if (entry == null || !path.StartsWith("Assets/", StringComparison.Ordinal)) return;
+                    Apply(entry, settings != null ? settings.Backend : null, settings != null ? settings.UIPrefab : null);
+                    settings = Settings;
+                }
                 SyncDeveloperPath(settings);
                 var global = EditorBuildSettings.globalScenes;
                 var normalized = AuthScenePolicy.Normalize(global, AuthScenePath);
@@ -102,7 +112,7 @@ namespace ClassLink.Unity.Auth.Editor
             if (!global.Any(s => s.path == path))
                 EditorBuildSettings.globalScenes = global.Concat(new[] { new EditorBuildSettingsScene(path, true) }).ToArray();
             Repair();
-            Debug.LogWarning("ClassLink: AuthScene이 활성 상태로 빌드 0번에 등록되었습니다. 기존 씬 인덱스가 변경됩니다. 씬 경로/GUID를 사용하세요. Build Profile의 개발사 씬도 활성화하세요.");
+            Debug.LogWarning("ClassLink: AuthScene이 빌드 0번에 자동 등록되어 기존 씬 인덱스가 변경됩니다. 개발사 시작 씬: " + path + ". 씬 경로/GUID를 사용하세요.");
         }
 
         public static string[] EffectiveScenes()
@@ -116,11 +126,11 @@ namespace ClassLink.Unity.Auth.Editor
         {
             var settings = Settings;
             if (settings == null || !settings.SetupApplied)
-                throw new BuildFailedException("ClassLink: apply Project Settings > ClassLink Auth setup before building.");
+                throw new BuildFailedException("ClassLink: automatic setup is not ready. Save and enable the project's entry scene in the regular Build Profiles scene list, then allow the Editor to initialize before building.");
             if (string.IsNullOrEmpty(AuthScenePath)) throw new BuildFailedException("ClassLink: SDK AuthScene is missing.");
             if (AssetDatabase.GUIDToAssetPath(settings.DeveloperSceneGuid) != settings.DeveloperScenePath ||
                 AssetDatabase.LoadAssetAtPath<SceneAsset>(settings.DeveloperScenePath) == null)
-                throw new BuildFailedException("ClassLink: developer scene moved or deleted. Reapply setup.");
+                throw new BuildFailedException("ClassLink: recorded developer entry scene is missing. Restore the scene or have the SDK integration update its internal entry reference.");
             var matches = AssetDatabase.FindAssets("t:AuthSettings")
                 .Select(AssetDatabase.GUIDToAssetPath)
                 .Where(p => p.Contains("/Resources/ClassLink/AuthSettings.asset")).ToArray();
