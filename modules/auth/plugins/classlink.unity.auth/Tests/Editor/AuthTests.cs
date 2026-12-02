@@ -37,11 +37,11 @@ namespace ClassLink.Unity.Auth.Editor.Tests
         }
 
         [Test]
-        public void ActualBuildRejectsBypassAndMissingDeveloper()
+        public void ActualBuildRejectsBypassAndMissingIndexOne()
         {
-            Assert.Throws<BuildFailedException>(() => AuthScenePolicy.Validate(new[] { "Content", "Auth" }, "Auth", "Content"));
-            Assert.Throws<BuildFailedException>(() => AuthScenePolicy.Validate(new[] { "Auth", "Auth" }, "Auth", "Content"));
-            Assert.Throws<BuildFailedException>(() => AuthScenePolicy.Validate(new[] { "Auth", "Other" }, "Auth", "Content"));
+            Assert.Throws<BuildFailedException>(() => AuthScenePolicy.Validate(new[] { "Content", "Auth" }, "Auth"));
+            Assert.Throws<BuildFailedException>(() => AuthScenePolicy.Validate(new[] { "Auth", "Auth" }, "Auth"));
+            Assert.Throws<BuildFailedException>(() => AuthScenePolicy.Validate(new[] { "Auth" }, "Auth"));
         }
 
         [Test]

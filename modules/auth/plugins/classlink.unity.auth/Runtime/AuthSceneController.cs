@@ -7,16 +7,20 @@ namespace ClassLink.Unity.Auth
     public sealed class AuthSceneController : MonoBehaviour
     {
         private AuthStateManager manager;
-        private AuthSettings settings;
+        public const int AppStartSceneIndex = 1;
+        public const string MissingStartSceneMessage = "ClassLink: 인증 후 실행할 앱 시작 씬(빌드 인덱스 1)이 없습니다.\n"
+            + "1. 앱의 시작 화면을 담은 씬을 열고 저장하세요.\n"
+            + "2. File > Build Profiles > Scene List에서 Add Open Scenes를 누르거나 저장한 씬을 끌어 넣으세요.\n"
+            + "3. 그 씬의 체크박스를 켜고 AuthScene 바로 다음의 첫 번째 활성 씬으로 배치하세요.\n"
+            + "별도 씬 목록을 사용하는 Build Profile은 해당 프로필의 목록에도 등록하세요. AuthScene은 SDK가 0번으로 유지합니다.";
+        [SerializeField, HideInInspector] private AuthBackendProvider backend;
+        public AuthBackendProvider Backend => backend;
         private IAuthUI ui;
         private bool transitioning;
 
         private void Start()
         {
             manager = AuthStateManager.GetOrCreate();
-            settings = AuthSettings.Load();
-            if (settings == null || !settings.HasEntryScene)
-            { manager.Fail("settings_not_configured"); Debug.LogError("ClassLink: automatic setup is not ready; authentication cannot start."); return; }
             // Bind the SDK UI authored in this scene, including a Canvas on a separate root.
             foreach (var root in gameObject.scene.GetRootGameObjects())
                 foreach (var component in root.GetComponentsInChildren<MonoBehaviour>(true))
@@ -30,9 +34,22 @@ namespace ClassLink.Unity.Auth
                 ui.Submitted += Submit;
                 ui.CancelRequested += Cancel;
                 manager.Changed += Present;
-                Present(manager.State, manager.Response);
             }
+            if (!CheckStartScene()) return;
+            if (ui != null) Present(manager.State, manager.Response);
             else Submit(new AuthRequest()); // Default backend explicitly fails; no implicit success.
+        }
+
+        private bool CheckStartScene()
+        {
+            if (SceneManager.sceneCountInBuildSettings > AppStartSceneIndex)
+            {
+                var path = SceneUtility.GetScenePathByBuildIndex(AppStartSceneIndex);
+                if (!string.IsNullOrEmpty(path) && path != gameObject.scene.path) return true;
+            }
+            manager.Fail("app_start_scene_missing");
+            Debug.LogError(MissingStartSceneMessage);
+            return false;
         }
 
         private void Present(AuthState state, AuthResponse response)
@@ -43,18 +60,15 @@ namespace ClassLink.Unity.Auth
 
         public async void Submit(AuthRequest request)
         {
-            if (manager == null || settings == null || transitioning) return;
+            if (manager == null || transitioning || !CheckStartScene()) return;
             try
             {
-                IAuthBackend backend = settings.Backend != null ? settings.Backend : new UnconfiguredAuthBackend();
-                var response = await manager.AuthenticateAsync(backend, request);
+                IAuthBackend provider = backend != null ? backend : new UnconfiguredAuthBackend();
+                var response = await manager.AuthenticateAsync(provider, request);
                 if (this == null || response == null || !response.Succeeded || manager.State != AuthState.Authenticated) return;
-                var path = settings.DeveloperScenePath;
-                if (string.IsNullOrEmpty(path) || path == gameObject.scene.path ||
-                    SceneUtility.GetBuildIndexByScenePath(path) < 1)
-                { manager.Fail("developer_scene_not_in_build"); return; }
+                if (!CheckStartScene()) return;
                 transitioning = true;
-                var operation = SceneManager.LoadSceneAsync(path, LoadSceneMode.Single);
+                var operation = SceneManager.LoadSceneAsync(AppStartSceneIndex, LoadSceneMode.Single);
                 if (operation == null) { transitioning = false; manager.Fail("scene_load_failed"); }
             }
             catch (Exception)

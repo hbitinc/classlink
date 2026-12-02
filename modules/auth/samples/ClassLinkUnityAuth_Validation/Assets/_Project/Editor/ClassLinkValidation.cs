@@ -30,9 +30,10 @@ public static class ClassLinkValidation
     {
         try
         {
-            AuthSetup.Apply(AssetDatabase.LoadAssetAtPath<SceneAsset>("Assets/_Project/Scenes/main.unity"), null);
-            AuthSetup.ValidateSettings();
-            AuthScenePolicy.Validate(AuthSetup.EffectiveScenes(), AuthSetup.AuthScenePath, AuthSetup.Settings.DeveloperScenePath);
+            // Dedicated sample fixture; restore its baseline before tests that deliberately remove index 1.
+            EditorBuildSettings.globalScenes = new[] { new EditorBuildSettingsScene("Assets/_Project/Scenes/main.unity", true) };
+            AuthSetup.Repair();
+            AuthScenePolicy.Validate(AuthSetup.EffectiveScenes(), AuthSetup.AuthScenePath);
             var runner = ScriptableObject.CreateInstance<TestRunnerApi>();
             SessionState.SetBool(Running, true);
             try
@@ -65,12 +66,11 @@ public static class ClassLinkValidation
         try
         {
             AuthSetup.Repair();
-            AuthSetup.ValidateSettings();
             AssetDatabase.SaveAssets();
             Directory.CreateDirectory("Builds");
             var options = new BuildPlayerOptions
             {
-                scenes = new[] { AuthSetup.Settings.DeveloperScenePath },
+                scenes = new[] { "Assets/_Project/Scenes/main.unity" },
                 locationPathName = "Builds/Rejected.apk",
                 target = BuildTarget.Android,
                 options = BuildOptions.None

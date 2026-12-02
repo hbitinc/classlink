@@ -20,14 +20,16 @@ namespace ClassLink.Unity.Auth.Editor
             a != null && a.Length == b.Length && a.Where((scene, i) =>
                 scene == null || scene.path != b[i].path || scene.enabled != b[i].enabled).Any() == false;
 
-        public static void Validate(string[] actualScenes, string authPath, string developerPath)
+        public static void Validate(string[] actualScenes, string authPath)
         {
-            if (actualScenes == null || actualScenes.Length < 2 || actualScenes[0] != authPath)
+            if (actualScenes == null || actualScenes.Length == 0)
+                throw new BuildFailedException(AuthSceneController.MissingStartSceneMessage);
+            if (actualScenes[0] != authPath)
                 throw new BuildFailedException("ClassLink: actual build scenes must start with AuthScene at index 0.");
+            if (actualScenes.Length <= AuthSceneController.AppStartSceneIndex || string.IsNullOrEmpty(actualScenes[1]))
+                throw new BuildFailedException(AuthSceneController.MissingStartSceneMessage);
             if (actualScenes.Count(path => path == authPath) != 1)
                 throw new BuildFailedException("ClassLink: duplicate AuthScene in actual build scenes.");
-            if (string.IsNullOrEmpty(developerPath) || developerPath == authPath || !actualScenes.Contains(developerPath))
-                throw new BuildFailedException("ClassLink: configured developer scene must be enabled in the actual build scenes.");
             if (actualScenes.Distinct(StringComparer.Ordinal).Count() != actualScenes.Length)
                 throw new BuildFailedException("ClassLink: duplicate scenes in actual build scenes.");
             foreach (var path in actualScenes)

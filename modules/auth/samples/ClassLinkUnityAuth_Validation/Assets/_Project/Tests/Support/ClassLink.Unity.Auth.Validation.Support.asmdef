@@ -1,7 +1,8 @@
 {
   "name": "ClassLink.Unity.Auth.Validation.Support",
   "references": [
-    "ClassLink.Unity.Auth"
+    "ClassLink.Unity.Auth",
+    "UnityEngine.TestRunner"
   ],
   "defineConstraints": [
     "UNITY_EDITOR"
