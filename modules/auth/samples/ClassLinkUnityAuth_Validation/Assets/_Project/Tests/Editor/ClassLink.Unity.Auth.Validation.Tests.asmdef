@@ -3,7 +3,10 @@
   "references": [
     "ClassLink.Unity.Auth",
     "ClassLink.Unity.Auth.Editor",
-    "ClassLink.Unity.Auth.Validation.Support"
+    "ClassLink.Unity.Auth.Validation.Support",
+    "ClassLink.Unity.Auth.UGUI",
+    "UnityEngine.UI",
+    "Unity.InputSystem"
   ],
   "includePlatforms": [
     "Editor"

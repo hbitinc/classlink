@@ -88,7 +88,7 @@ public sealed class FlowValidationTests
                 new EditorBuildSettingsScene(AlternatePath, true), new EditorBuildSettingsScene(MainPath, true) };
             yield return new EnterPlayMode();
             yield return null;
-            Object.Destroy(Object.FindFirstObjectByType<AuthSceneController>().gameObject);
+            RemoveAuthEntryAndSceneUI();
             yield return null;
             CreateEntryWithBackend();
             var deadline = Time.realtimeSinceStartup + 10;
@@ -106,7 +106,7 @@ public sealed class FlowValidationTests
     {
         yield return new EnterPlayMode();
         yield return null;
-        Object.Destroy(Object.FindFirstObjectByType<AuthSceneController>().gameObject);
+        RemoveAuthEntryAndSceneUI();
         yield return null;
         new GameObject("First scene UI").AddComponent<ValidationUI>();
         new GameObject("Second scene UI").AddComponent<ValidationUI>();
@@ -125,7 +125,7 @@ public sealed class FlowValidationTests
         CreateBackend();
         yield return new EnterPlayMode();
         yield return null;
-        Object.Destroy(Object.FindFirstObjectByType<AuthSceneController>().gameObject);
+        RemoveAuthEntryAndSceneUI();
         yield return null;
         var ui = new GameObject("Validation scene UI").AddComponent<ValidationUI>();
         CreateEntryWithBackend();
@@ -153,6 +153,7 @@ public sealed class FlowValidationTests
     {
         yield return new EnterPlayMode();
         for (var i = 0; i < 10; i++) yield return null;
+        Object.FindFirstObjectByType<AuthSceneController>().Submit(new AuthRequest("123456"));
         Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(AuthSetup.AuthScenePath));
         Assert.That(AuthStateManager.Instance.State, Is.EqualTo(AuthState.Failed));
         Assert.That(AuthStateManager.Instance.Response.ErrorCode, Is.EqualTo("backend_not_configured"));
@@ -167,7 +168,7 @@ public sealed class FlowValidationTests
         Assert.Throws<BuildFailedException>(() => AuthBuildSceneValidation.ValidateBackend(AssetDatabase.LoadAssetAtPath<ValidationBackend>(BackendPath)));
         yield return new EnterPlayMode();
         yield return null;
-        Object.Destroy(Object.FindFirstObjectByType<AuthSceneController>().gameObject);
+        RemoveAuthEntryAndSceneUI();
         yield return null;
         CreateEntryWithBackend();
         var deadline = Time.realtimeSinceStartup + 10;
@@ -207,6 +208,14 @@ public sealed class FlowValidationTests
     private static bool IsCorrect(EditorBuildSettingsScene[] scenes) => scenes.Length > 0 && scenes[0].enabled
         && scenes[0].path == AuthSetup.AuthScenePath && scenes.Count(s => s.path == AuthSetup.AuthScenePath) == 1;
 
+    private static void RemoveAuthEntryAndSceneUI()
+    {
+        var scene = SceneManager.GetActiveScene();
+        foreach (var component in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+            if (component.gameObject.scene == scene && component is IAuthUI) Object.Destroy(component.gameObject);
+        Object.Destroy(Object.FindFirstObjectByType<AuthSceneController>().gameObject);
+    }
+
     private static void CreateBackend() => AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<ValidationBackend>(), BackendPath);
     private static void CreateEntryWithBackend()
     {
@@ -219,6 +228,7 @@ public sealed class FlowValidationTests
     [UnityTearDown]
     public IEnumerator Cleanup()
     {
+        SessionState.SetBool("ClassLink.Validation.ExpectMissingEntry", false);
         if (Application.isPlaying) yield return new ExitPlayMode();
         // Exiting Play can restore its pre-Play scene list. Restore the dedicated sample baseline afterwards.
         EditorBuildSettings.globalScenes = new[] { new EditorBuildSettingsScene(AuthSetup.AuthScenePath, true), new EditorBuildSettingsScene(MainPath, true) };

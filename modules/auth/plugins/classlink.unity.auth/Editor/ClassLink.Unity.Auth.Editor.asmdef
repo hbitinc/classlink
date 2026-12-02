@@ -1,7 +1,14 @@
 {
   "name": "ClassLink.Unity.Auth.Editor",
   "rootNamespace": "ClassLink.Unity.Auth.Editor",
-  "references": ["ClassLink.Unity.Auth"],
-  "includePlatforms": ["Editor"],
+  "references": [
+    "ClassLink.Unity.Auth",
+    "ClassLink.Unity.Auth.UGUI",
+    "UnityEngine.UI",
+    "Unity.InputSystem"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
   "autoReferenced": true
 }

@@ -41,6 +41,12 @@ namespace ClassLink.Unity.Auth
         void ShowState(AuthState state, AuthResponse response);
     }
 
+    // Optional UI continuation. The controller still verifies authenticated state and loads automatically.
+    public interface IAuthContinueUI
+    {
+        event Action ContinueRequested;
+    }
+
     public sealed class UnconfiguredAuthBackend : IAuthBackend
     {
         public Task<AuthResponse> AuthenticateAsync(AuthRequest request, CancellationToken cancellationToken)

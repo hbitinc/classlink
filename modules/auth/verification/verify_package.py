@@ -18,7 +18,7 @@ for path in root.rglob('*'):
     assert guid not in guids, f'Duplicate GUID: {meta}'
     guids[guid] = path
     count += 1
-    if path.suffix in ('.json', '.asmdef'):
+    if path.suffix in ('.json', '.asmdef', '.inputactions'):
         json.loads(path.read_text(encoding='utf-8'))
 package = json.loads((root / 'package.json').read_text())
 assert package['name'] == 'classlink.unity.auth' and package['unity'] == '6000.3'
@@ -33,8 +33,24 @@ for path in (root / 'Runtime').rglob('*.cs'):
     assert 'UnityEditor' not in path.read_text(encoding='utf-8'), f'Editor API in Runtime: {path}'
 scene = root / 'Runtime/Scenes/AuthScene.unity'
 scene_text = scene.read_text(encoding='utf-8')
-script_guid = re.search(r'm_Script: .*guid: ([a-f0-9]{32})', scene_text).group(1)
-assert guids[script_guid] == root / 'Runtime/AuthSceneController.cs'
+def guid_of(path):
+    return re.search(r'^guid: ([a-f0-9]{32})$', Path(str(path) + '.meta').read_text(encoding='utf-8'), re.M).group(1)
+
+controller_guid = guid_of(root / 'Runtime/AuthSceneController.cs')
+assert scene_text.count(f'guid: {controller_guid},') == 1, 'AuthScene requires one controller'
+ui = root / 'Runtime/UI'
+prefab = (ui / 'AuthUI.prefab').read_text(encoding='utf-8')
+assert guid_of(ui / 'AuthUI.prefab') in scene_text, 'Auth UI is not included by the scene'
+for resource in ('AuthUGUIView.cs', 'AuthRoundedGraphic.cs', 'AuthVRCanvasPlacement.cs',
+                 'Art/ClassLinkMark.png', 'Fonts/NotoSansKR-Regular.otf', 'Fonts/NotoSansKR-Bold.otf'):
+    assert guid_of(ui / resource) in prefab, f'Unreferenced runtime UI resource: {resource}'
+assert guid_of(ui / 'AuthUI.inputactions') in scene_text, 'Scene input actions are missing'
+assert (ui / 'Art/ClassLinkMark.png').read_bytes().startswith(b'\x89PNG\r\n\x1a\n'), 'Fetch the LFS PNG'
+for font in ('NotoSansKR-Regular.otf', 'NotoSansKR-Bold.otf'):
+    assert (ui / 'Fonts' / font).read_bytes().startswith(b'OTTO'), 'Fetch the LFS fonts'
+ui_assembly = json.loads((ui / 'ClassLink.Unity.Auth.UGUI.asmdef').read_text())
+assert ui_assembly['name'] == 'ClassLink.Unity.Auth.UGUI'
+assert 'ClassLink.Unity.Auth' in ui_assembly['references'] and 'UnityEngine.UI' in ui_assembly['references']
 scene_guid = re.search(r'^guid: (.+)$', Path(str(scene) + '.meta').read_text(), re.M).group(1)
 assert scene_guid in (root / 'Editor/AuthSetup.cs').read_text(encoding='utf-8')
 assert not list(root.rglob('*.asset')), 'Project settings must be outside package'

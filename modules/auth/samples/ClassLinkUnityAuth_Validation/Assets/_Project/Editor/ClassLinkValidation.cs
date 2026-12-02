@@ -12,17 +12,29 @@ public static class ClassLinkValidation
 {
     private const string Request = "Library/ClassLinkAuthValidation.request";
     private const string Running = "ClassLink.Validation.TestsRunning";
+    private static double nextPoll;
     static ClassLinkValidation()
     {
         TestRunnerApi.RegisterTestCallback(new Results()); // Register again after Enter/ExitPlayMode domain reloads.
         EditorApplication.delayCall += AutoRun;
+        EditorApplication.update += Poll;
+    }
+    private static void Poll()
+    {
+        if (EditorApplication.timeSinceStartup < nextPoll) return;
+        nextPoll = EditorApplication.timeSinceStartup + 1;
+        AutoRun();
     }
     private static void AutoRun()
     {
+        if (EditorApplication.isCompiling || EditorApplication.isUpdating || EditorApplication.isPlayingOrWillChangePlaymode ||
+            BuildPipeline.isBuildingPlayer || SessionState.GetBool(Running, false)) return;
         if (!File.Exists(Request)) return;
         var action = File.ReadAllText(Request).Trim();
         File.Delete(Request);
-        if (action == "android") BuildAndroid();
+        if (action == "ui") { AuthUIAuthoring.Build(); Run(); }
+        else if (action == "capture-ui") AuthUIAuthoring.CaptureAllScreens();
+        else if (action == "android") BuildAndroid();
         else Run();
     }
 

@@ -16,6 +16,7 @@ namespace ClassLink.Unity.Auth
         [SerializeField, HideInInspector] private AuthBackendProvider backend;
         public AuthBackendProvider Backend => backend;
         private IAuthUI ui;
+        private IAuthContinueUI continueUI;
         private bool transitioning;
 
         private void Start()
@@ -34,6 +35,8 @@ namespace ClassLink.Unity.Auth
                 ui.Submitted += Submit;
                 ui.CancelRequested += Cancel;
                 manager.Changed += Present;
+                continueUI = ui as IAuthContinueUI;
+                if (continueUI != null) continueUI.ContinueRequested += ContinueToApp;
             }
             if (!CheckStartScene()) return;
             if (ui != null) Present(manager.State, manager.Response);
@@ -66,19 +69,29 @@ namespace ClassLink.Unity.Auth
                 IAuthBackend provider = backend != null ? backend : new UnconfiguredAuthBackend();
                 var response = await manager.AuthenticateAsync(provider, request);
                 if (this == null || response == null || !response.Succeeded || manager.State != AuthState.Authenticated) return;
-                if (!CheckStartScene()) return;
-                transitioning = true;
-                var operation = SceneManager.LoadSceneAsync(AppStartSceneIndex, LoadSceneMode.Single);
-                if (operation == null) { transitioning = false; manager.Fail("scene_load_failed"); }
+                ContinueToApp();
             }
             catch (Exception)
             { transitioning = false; if (manager != null) manager.Fail("scene_load_failed"); }
+        }
+
+        private void ContinueToApp()
+        {
+            if (manager == null || manager.State != AuthState.Authenticated || transitioning || !CheckStartScene()) return;
+            transitioning = true;
+            try
+            {
+                if (SceneManager.LoadSceneAsync(AppStartSceneIndex, LoadSceneMode.Single) == null)
+                { transitioning = false; manager.Fail("scene_load_failed"); }
+            }
+            catch (Exception) { transitioning = false; manager.Fail("scene_load_failed"); }
         }
 
         private void Cancel() { if (!transitioning) manager.Cancel(); }
 
         private void OnDestroy()
         {
+            if (continueUI != null) continueUI.ContinueRequested -= ContinueToApp;
             if (ui != null) { ui.Submitted -= Submit; ui.CancelRequested -= Cancel; }
             if (manager != null)
             {

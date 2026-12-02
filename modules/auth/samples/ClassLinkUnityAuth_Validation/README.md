@@ -18,5 +18,15 @@ ClassLinkValidation.BuildAndroid 자동화는 잘못된 씬 배열 차단 후 �
 Logs/ClassLinkInvalidBuild.txt, Logs/ClassLinkAndroidBuild.txt, Builds/ClassLinkAuthValidation.apk를 사용합니다.
 Library/Temp/Logs/Builds는 커밋하지 않습니다.
 
-현재 기본 앱은 미설정 백엔드로 인증에 실패합니다. UI/XR/서버 연결과 Quest 기기 검증은 별도입니다.
-12/01 Android ARM64/IL2CPP APK 생성 이력은 있으며 이번 씬 정책 변경 후 APK 재빌드는 미실행입니다.
+AuthScene에는 Figma 기반 6자리 입력 UGUI, World Space Canvas, HMD 추적 카메라 및 EventSystem이 포함됩니다.
+추가 테스트는 패키지 폰트/로고/CanvasRenderer, 카메라 연결, 추적 장치의 UI 레이캐스트,
+키패드/도움말/돌아가기/미설정 백엔드 실패, 화면 표시를 이용한 인증 우회 차단을 확인합니다.
+기본 앱은 코드를 입력한 뒤 미설정 백엔드 오류 화면을 표시하며 사용자 씬으로 진행하지 않습니다.
+서버/Quest XR 런타임/실기 입력 검증은 별도입니다. 상세 결과는 ../../verification/REVIEW.md를 참고하세요.
+
+SDK 담당자용 AuthUIAuthoring.Build는 패키지 프리팹과 SDK 씬을 다시 생성합니다.
+AuthUIAuthoring.CaptureAllScreens는 Logs/AuthUI에 13개 상태의 1920×1080 렌더와 레이아웃 좌표를 기록합니다.
+Editor 실행 중 Library/ClassLinkAuthValidation.request에 tests, ui, capture-ui 또는 android를 기록하면
+각각 테스트, UI 재생성 후 테스트, 상태 화면 캡처, Android 검증 빌드를 실행합니다.
+실행 중 테스트/빌드/컴파일과 겹치면 끝난 뒤 처리하며 요청 파일은 자동 제거됩니다.
+이는 전용 검증 프로젝트의 개발 자동화이며 SDK 사용자 메뉴나 설정을 만들지 않습니다.
