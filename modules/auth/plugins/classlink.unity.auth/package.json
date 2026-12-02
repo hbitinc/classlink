@@ -1,8 +1,8 @@
 {
   "name": "classlink.unity.auth",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "ClassLink Auth",
-  "description": "Fail-closed authentication entry flow for Quest applications.",
+  "description": "Online and encrypted offline authentication entry flow for Quest applications.",
   "unity": "6000.3",
   "author": {
     "name": "WITHUGAMES"
@@ -10,6 +10,7 @@
   "dependencies": {
     "com.unity.ugui": "2.0.0",
     "com.unity.inputsystem": "1.20.0",
-    "com.unity.modules.xr": "1.0.0"
+    "com.unity.modules.xr": "1.0.0",
+    "com.unity.modules.jsonserialize": "1.0.0"
   }
 }

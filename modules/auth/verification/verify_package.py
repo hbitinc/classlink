@@ -22,6 +22,7 @@ for path in root.rglob('*'):
         json.loads(path.read_text(encoding='utf-8'))
 package = json.loads((root / 'package.json').read_text())
 assert package['name'] == 'classlink.unity.auth' and package['unity'] == '6000.3'
+assert package['dependencies']['com.unity.modules.jsonserialize'] == '1.0.0', 'Declare the runtime JSON module'
 runtime = json.loads((root / 'Runtime/Scripts/ClassLink.Unity.Auth.asmdef').read_text())
 editor = json.loads((root / 'Editor/Scripts/ClassLink.Unity.Auth.Editor.asmdef').read_text())
 assert runtime['name'] == 'ClassLink.Unity.Auth'

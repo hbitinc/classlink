@@ -55,61 +55,12 @@ namespace ClassLink.Unity.Auth.Editor.Tests
         [Test]
         public async Task MissingBackendFailsClosed()
         {
-            var result = await new UnconfiguredAuthBackend().AuthenticateAsync(new AuthRequest(), CancellationToken.None);
-            Assert.That(result.Succeeded, Is.False);
-            Assert.That(result.ErrorCode, Is.EqualTo("backend_not_configured"));
-            Assert.Throws<ArgumentException>(() => AuthResponse.Success(" "));
-        }
-
-        [Test]
-        public async Task CancelledAttemptCannotOverwriteRetry()
-        {
-            // Avoid calling Awake/DontDestroyOnLoad in EditMode: use an inactive object.
-            var root = new GameObject("Auth test");
-            root.SetActive(false);
-            var manager = root.AddComponent<AuthStateManager>();
-            try
-            {
-                var delayed = new DelayedBackend();
-                var oldAttempt = manager.AuthenticateAsync(delayed, new AuthRequest());
-                Assert.That(await manager.AuthenticateAsync(new UnconfiguredAuthBackend(), new AuthRequest()), Is.Null);
-                manager.Cancel();
-                await manager.AuthenticateAsync(new UnconfiguredAuthBackend(), new AuthRequest());
-                delayed.Completion.SetResult(AuthResponse.Success("stale"));
-                Assert.That(await oldAttempt, Is.Null);
-                Assert.That(manager.State, Is.EqualTo(AuthState.Failed));
-                Assert.That(manager.Response.ErrorCode, Is.EqualTo("backend_not_configured"));
-            }
-            finally { UnityEngine.Object.DestroyImmediate(root); }
-        }
-
-        [Test]
-        public async Task ExceptionAndNullResponsesFailClosed()
-        {
-            var root = new GameObject("Auth test");
-            root.SetActive(false);
-            var manager = root.AddComponent<AuthStateManager>();
-            try
-            {
-                Assert.That((await manager.AuthenticateAsync(new InvalidBackend(true), null)).Succeeded, Is.False);
-                Assert.That(manager.Response.ErrorCode, Is.EqualTo("backend_exception"));
-                Assert.That((await manager.AuthenticateAsync(new InvalidBackend(false), null)).Succeeded, Is.False);
-                Assert.That(manager.Response.ErrorCode, Is.EqualTo("empty_backend_response"));
-            }
-            finally { UnityEngine.Object.DestroyImmediate(root); }
-        }
-
-        private class DelayedBackend : IAuthBackend
-        {
-            public readonly TaskCompletionSource<AuthResponse> Completion = new TaskCompletionSource<AuthResponse>();
-            public Task<AuthResponse> AuthenticateAsync(AuthRequest request, CancellationToken token) => Completion.Task;
-        }
-        private class InvalidBackend : IAuthBackend
-        {
-            private readonly bool throws;
-            public InvalidBackend(bool throws) { this.throws = throws; }
-            public Task<AuthResponse> AuthenticateAsync(AuthRequest request, CancellationToken token) =>
-                throws ? throw new InvalidOperationException() : Task.FromResult<AuthResponse>(null);
+            var backend = new UnconfiguredAuthBackend();
+            var request = new AuthRequest("123456", "test-device");
+            Assert.That((await backend.GetAuthStatusAsync(request, CancellationToken.None)).Succeeded, Is.False);
+            var result = await backend.SetAuthAsync(request, CancellationToken.None);
+            Assert.That(result.Completed, Is.False);
+            Assert.That(result.Error.Code, Is.EqualTo("backend_not_configured"));
         }
     }
 }

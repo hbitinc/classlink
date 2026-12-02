@@ -69,8 +69,6 @@ namespace ClassLink.Unity.Auth.Editor
                 var slot = Box("Digit " + i, code, 64, 76, Hex("131E31"), 14);
                 digits[i] = FillLabel(slot.transform, "·", 36, White);
             }
-            var error = Label("Code error", entry, "유효하지 않은 인증코드입니다. 다시 확인해 주세요.", 23, 28, Hex("FF8585"));
-            error.gameObject.SetActive(false);
             var keypad = Node("Numeric keypad", entry, 478, 316);
             Vertical(keypad, 12);
             var numbers = new Button[10]; Button clear = null, delete = null;
@@ -88,11 +86,14 @@ namespace ClassLink.Unity.Auth.Editor
                     else delete = button;
                 }
             }
+            var error = Box("Authentication error", entry, 900, 34, Color.black, 0);
+            var errorLabel = FillLabel(error.transform, "", 23, Hex("FF8585"));
+            errorLabel.supportRichText = false; errorLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+            errorLabel.resizeTextForBestFit = true; errorLabel.resizeTextMinSize = 14; errorLabel.resizeTextMaxSize = 23;
+            error.gameObject.SetActive(false);
             var submit = Button("인증하기", entry, 560, 76, Hex("243754"), 28);
-            var links = Row("Help and Exit", entry, 318, 26, 14);
-            var help = Link("인증코드가 없으신가요?", links, 218);
-            Label("Separator", links, "|", 22, 26, Hex("34435D"), false, 6);
-            var exit = Link("앱 종료", links, 66);
+            var links = Row("Exit", entry, 100, 26, 0);
+            var exit = Link("앱 종료", links, 100);
             Footer(entry);
 
             var status = Stack("Status", canvasRoot.transform);
@@ -109,15 +110,17 @@ namespace ClassLink.Unity.Auth.Editor
             Set(serialized, "entryStack", entry.gameObject); Set(serialized, "statusStack", status.gameObject);
             SetArray(serialized, "digits", digits); SetArray(serialized, "numberButtons", numbers);
             Set(serialized, "clearButton", clear); Set(serialized, "deleteButton", delete); Set(serialized, "submitButton", submit);
-            Set(serialized, "helpButton", help); Set(serialized, "exitButton", exit); Set(serialized, "codeError", error.gameObject);
+            Set(serialized, "exitButton", exit); Set(serialized, "codeError", error.gameObject);
+            Set(serialized, "codeErrorLabel", errorLabel);
             Set(serialized, "statusTitle", title); Set(serialized, "statusBody", body); Set(serialized, "statusDetail", detail);
             Set(serialized, "statusButton", action); Set(serialized, "statusButtonLabel", action.GetComponentInChildren<Text>());
             serialized.ApplyModifiedPropertiesWithoutUndo();
             canvasRoot.SetActive(true);
-            view.Preview(AuthUIScreen.Entry);
+            view.Preview(AuthScreen.Entry);
             Canvas.ForceUpdateCanvases();
             LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
             Canvas.ForceUpdateCanvases();
+            view.Present(new AuthPresentation(AuthState.Initializing, AuthScreen.Hidden));
             PrefabUtility.SaveAsPrefabAsset(canvasRoot, PrefabPath);
             UnityEngine.Object.DestroyImmediate(canvasRoot);
 
@@ -184,23 +187,29 @@ namespace ClassLink.Unity.Auth.Editor
                 camera.targetTexture = texture;
                 instance.GetComponent<Canvas>().worldCamera = camera;
                 var view = instance.GetComponent<AuthUGUIView>();
-                foreach (var screen in Enum.GetValues(typeof(AuthUIScreen)).Cast<AuthUIScreen>())
+                var index = 0;
+                void Capture(string name)
                 {
-                    view.Preview(screen);
                     foreach (var label in instance.GetComponentsInChildren<Text>(true))
-                        label.font.RequestCharactersInTexture(label.text, label.fontSize, label.fontStyle);
+                        label.font.RequestCharactersInTexture(label.text,label.fontSize,label.fontStyle);
                     Canvas.ForceUpdateCanvases();
                     LayoutRebuilder.ForceRebuildLayoutImmediate(instance.GetComponent<RectTransform>());
-                    camera.Render();
-                    Canvas.ForceUpdateCanvases();
-                    camera.Render();
+                    camera.Render(); Canvas.ForceUpdateCanvases(); camera.Render();
                     RenderTexture.active = texture;
-                    pixels.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0);
-                    pixels.Apply();
-                    File.WriteAllBytes("Logs/AuthUI/" + ((int)screen + 1).ToString("00") + "-" + screen + ".png", pixels.EncodeToPNG());
-                    File.WriteAllLines("Logs/AuthUI/" + ((int)screen + 1).ToString("00") + "-geometry.txt",
-                        instance.GetComponentsInChildren<RectTransform>(false).Select(item => item.name + " " + item.rect + " position=" + item.position));
+                    pixels.ReadPixels(new Rect(0,0,1920,1080),0,0); pixels.Apply();
+                    var stem = "Logs/AuthUI/" + (++index).ToString("00") + "-" + name;
+                    File.WriteAllBytes(stem + ".png",pixels.EncodeToPNG());
+                    File.WriteAllLines(stem + "-geometry.txt",instance.GetComponentsInChildren<RectTransform>(false).Select(item => item.name + " " + item.rect + " position=" + item.position));
                 }
+                foreach (var screen in Enum.GetValues(typeof(AuthScreen)).Cast<AuthScreen>())
+                { view.Preview(screen); Capture(screen.ToString()); }
+                view.Preview(AuthScreen.Entry);
+                for (var i = 0; i < 6; i++) view.PressDigit(i + 1);
+                Capture("EntryComplete");
+                view.Present(new AuthPresentation(AuthState.Failed,AuthScreen.Entry,errorMessage:"유효하지 않은 인증코드입니다. 다시 확인해 주세요."));
+                Capture("EntryError");
+                view.Present(new AuthPresentation(AuthState.Failed,AuthScreen.SubscriptionExpired,AuthAction.ConfirmExit)); Capture("SubscriptionExit");
+                view.Present(new AuthPresentation(AuthState.Failed,AuthScreen.OfflineExpired,AuthAction.ConfirmExit)); Capture("RenewalExit");
             }
             finally
             {

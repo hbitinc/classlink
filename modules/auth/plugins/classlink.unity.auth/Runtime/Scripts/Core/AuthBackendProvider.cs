@@ -4,9 +4,10 @@ using UnityEngine;
 
 namespace ClassLink.Unity.Auth
 {
-    // Derive in Assets; referenced providers are retained as serialized build dependencies.
+    // The adapter supplies URLs, transport, wire field names and server date parsing.
     public abstract class AuthBackendProvider : ScriptableObject, IAuthBackend
     {
-        public abstract Task<AuthResponse> AuthenticateAsync(AuthRequest request, CancellationToken cancellationToken);
+        public abstract Task<AuthStatusResponse> GetAuthStatusAsync(AuthRequest request, CancellationToken cancellationToken);
+        public abstract Task<SetAuthResponse> SetAuthAsync(AuthRequest request, CancellationToken cancellationToken);
     }
 }

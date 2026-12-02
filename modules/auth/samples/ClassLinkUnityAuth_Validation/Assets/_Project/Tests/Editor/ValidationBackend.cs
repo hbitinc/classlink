@@ -1,19 +1,16 @@
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using ClassLink.Unity.Auth;
 
-// The entire assembly is Editor-only. This simulator is never a player implementation.
+// Editor-only provider used to verify that test backends cannot be serialized into a player scene.
 public sealed class ValidationBackend : AuthBackendProvider
 {
-    public static TaskCompletionSource<AuthResponse> Pending;
-    public override Task<AuthResponse> AuthenticateAsync(AuthRequest request, CancellationToken token)
+    public override Task<AuthStatusResponse> GetAuthStatusAsync(AuthRequest request, CancellationToken token)
+    { token.ThrowIfCancellationRequested(); return Task.FromResult(AuthStatusResponse.Success(AuthStatus.Valid)); }
+    public override Task<SetAuthResponse> SetAuthAsync(AuthRequest request, CancellationToken token)
     {
-        token.ThrowIfCancellationRequested();
-        if (request.Payload == "pending")
-        {
-            Pending = new TaskCompletionSource<AuthResponse>();
-            return Pending.Task; // Deliberately ignore cancellation to test the SDK boundary.
-        }
-        return Task.FromResult(AuthResponse.Success("editor-validation-subject"));
+        token.ThrowIfCancellationRequested(); var now = DateTimeOffset.UtcNow;
+        return Task.FromResult(SetAuthResponse.Success(new AuthGrant(now,now.AddDays(30),1)));
     }
 }

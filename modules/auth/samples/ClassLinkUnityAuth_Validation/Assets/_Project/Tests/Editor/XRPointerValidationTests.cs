@@ -36,6 +36,9 @@ public sealed class XRPointerValidationTests
     {
         yield return new EnterPlayMode();
         yield return null;
+        var setup = Object.FindFirstObjectByType<AuthSceneController>().ConfigureForValidation(
+            AssetDatabase.LoadAssetAtPath<AuthBackendProvider>(BackendPath),new ValidationMemoryStore(),new ValidationEnvironment());
+        Assert.That(setup.IsCompleted, Is.True);
         var authCamera = Camera.main;
         var authRig = Object.FindFirstObjectByType<AuthXRPointerRig>();
         var authModule = authRig.GetComponent<InputSystemUIInputModule>();
@@ -56,14 +59,14 @@ public sealed class XRPointerValidationTests
         Assert.That(ui.Code, Is.EqualTo("1"), "Input System must deliver the actual XR trigger event to UGUI.");
         ui.ClearCode();
         for (var i = 0; i < 6; i++) ui.PressDigit(0);
-        var entry = Object.FindFirstObjectByType<AuthSceneController>();
-        var serialized = new SerializedObject(entry);
-        serialized.FindProperty("backend").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AuthBackendProvider>(BackendPath);
-        serialized.ApplyModifiedPropertiesWithoutUndo();
         var submit = ui.GetComponentsInChildren<Button>(true).Single(button => button.name == "인증하기");
         Aim(submit.transform.position, Vector3.zero);
         yield return Frames(3);
         yield return Click();
+        Assert.That(ui.Screen, Is.EqualTo(AuthScreen.Success));
+        Assert.That(SceneManager.GetActiveScene().buildIndex, Is.EqualTo(0));
+        var start = ui.GetComponentsInChildren<Button>(true).Single(button => button.name == "잠시만 기다려 주세요");
+        Aim(start.transform.position,Vector3.zero); yield return Frames(3); yield return Click();
         var deadline = Time.realtimeSinceStartup + 10;
         while (SceneManager.GetActiveScene().buildIndex != 1 && Time.realtimeSinceStartup < deadline) yield return null;
         yield return Frames(4);
@@ -105,6 +108,9 @@ public sealed class XRPointerValidationTests
     {
         yield return new EnterPlayMode();
         yield return null;
+        var setup = Object.FindFirstObjectByType<AuthSceneController>().ConfigureForValidation(
+            new UnconfiguredAuthBackend(),new ValidationMemoryStore(),new ValidationEnvironment());
+        Assert.That(setup.IsCompleted, Is.True);
         AddController(false);
         yield return Frames(4);
         var rig = Object.FindFirstObjectByType<AuthXRPointerRig>();

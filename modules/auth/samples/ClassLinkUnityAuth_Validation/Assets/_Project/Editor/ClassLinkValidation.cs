@@ -34,6 +34,7 @@ public static class ClassLinkValidation
         File.Delete(Request);
         if (action == "ui") { AuthUIAuthoring.Build(); Run(); }
         else if (action == "capture-ui") AuthUIAuthoring.CaptureAllScreens();
+        else if (action == "packages") UnityEditor.PackageManager.Client.Resolve();
         else if (action == "android") BuildAndroid();
         else if (action == "xr-setup") ClassLinkXRValidation.ValidateBoth();
         else if (action == "xr-openxr") ClassLinkXRValidation.Configure(ClassLinkXRValidation.Provider.OpenXR);

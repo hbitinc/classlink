@@ -23,6 +23,7 @@ public sealed class UGUIValidationTests
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(AuthUIAuthoring.PrefabPath);
         Assert.That(prefab, Is.Not.Null);
         Assert.That(prefab.GetComponent<Canvas>().renderMode, Is.EqualTo(RenderMode.WorldSpace));
+        Assert.That(prefab.GetComponent<Canvas>().enabled, Is.False, "The authored auth UI must start hidden.");
         Assert.That(prefab.GetComponent<TrackedDeviceRaycaster>(), Is.Not.Null);
         Assert.That(prefab.GetComponent<AuthVRCanvasPlacement>(), Is.Not.Null);
         Assert.That(prefab.GetComponent<RectTransform>().sizeDelta, Is.EqualTo(new Vector2(1920, 1080)));
@@ -77,56 +78,59 @@ public sealed class UGUIValidationTests
     }
 
     [UnityTest]
-    public IEnumerator KeypadHelpExitAndPresentationCannotBypassAuthentication()
+    public IEnumerator NewFlowLabelsInlineFailureAndExitCannotBypassAuthentication()
     {
-        yield return new EnterPlayMode();
-        yield return null;
+        yield return new EnterPlayMode(); yield return null;
+        var controller = Object.FindFirstObjectByType<AuthSceneController>();
+        var platform = new ValidationEnvironment(); var store = new ValidationMemoryStore();
+        var setup = controller.ConfigureForValidation(new UnconfiguredAuthBackend(),store,platform);
+        Assert.That(setup.IsCompleted, Is.True);
         var ui = Object.FindFirstObjectByType<AuthUGUIView>();
-        Button Button(string label) => ui.GetComponentsInChildren<Button>(true)
-            .Single(button => button.GetComponentInChildren<Text>(true).text == label);
-        Assert.That(ui.Screen, Is.EqualTo(AuthUIScreen.Entry));
+        Button Button(string label) => ui.GetComponentsInChildren<Button>(true).Single(button => button.GetComponentInChildren<Text>(true).text == label);
+        Assert.That(ui.Screen, Is.EqualTo(AuthScreen.Entry));
         Assert.That(Button("인증하기").interactable, Is.False);
-        Canvas.ForceUpdateCanvases();
-        var key = Button("1");
-        var canvas = ui.GetComponent<Canvas>();
-        var pose = canvas.worldCamera.GetComponent<TrackedPoseDriver>();
-        Assert.That(pose.positionInput.action.enabled && pose.rotationInput.action.enabled && pose.trackingStateInput.action.enabled, Is.True);
-        var origin = canvas.worldCamera.transform.position;
-        var pointer = new ExtendedPointerEventData(EventSystem.current)
-        {
-            pointerType = UIPointerType.Tracked,
-            trackedDevicePosition = origin,
-            trackedDeviceOrientation = Quaternion.LookRotation(key.transform.position - origin),
-            button = PointerEventData.InputButton.Left
-        };
-        var hits = new List<RaycastResult>();
-        canvas.GetComponent<TrackedDeviceRaycaster>().Raycast(pointer, hits);
-        Assert.That(hits.Count, Is.GreaterThan(0));
-        Assert.That(ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject), Is.EqualTo(key.gameObject));
-        ExecuteEvents.ExecuteHierarchy(hits[0].gameObject, pointer, ExecuteEvents.pointerClickHandler);
-        for (var digit = 2; digit <= 6; digit++) Button(digit.ToString()).onClick.Invoke();
-        Assert.That(ui.Code, Is.EqualTo("123456"));
-        Assert.That(Button("인증하기").interactable, Is.True);
-        Button("삭제").onClick.Invoke();
-        Assert.That(ui.Code, Is.EqualTo("12345"));
-        Button("초기화").onClick.Invoke();
-        Assert.That(ui.Code, Is.Empty);
-        Button("인증코드가 없으신가요?").onClick.Invoke();
-        Assert.That(ui.Screen, Is.EqualTo(AuthUIScreen.Help));
-        ui.ActivateStatusAction();
-        Button("앱 종료").onClick.Invoke();
-        Assert.That(ui.Screen, Is.EqualTo(AuthUIScreen.ExitConfirmation));
-        ui.ActivateStatusAction();
+        Assert.That(ui.GetComponentsInChildren<Text>(true).Any(text => text.text == "인증코드가 없으신가요?"), Is.False);
+        Assert.That(ui.transform.Find("Entry/Exit").childCount, Is.EqualTo(1));
+        for (var digit = 1; digit <= 6; digit++) Button(digit.ToString()).onClick.Invoke();
+        Assert.That(ui.Code, Is.EqualTo("123456")); Button("삭제").onClick.Invoke(); Assert.That(ui.Code, Is.EqualTo("12345"));
+        Button("초기화").onClick.Invoke(); Assert.That(ui.Code, Is.Empty);
         for (var digit = 1; digit <= 6; digit++) ui.PressDigit(digit);
         Button("인증하기").onClick.Invoke();
         Assert.That(AuthStateManager.Instance.State, Is.EqualTo(AuthState.Failed));
-        Assert.That(ui.Screen, Is.EqualTo(AuthUIScreen.ServiceUnavailable));
-        ui.ShowScreen(AuthUIScreen.OfflineNotice, "남은 오프라인 사용기간: 2일");
-        ui.ActivateStatusAction();
-        yield return null;
+        Assert.That(ui.Screen, Is.EqualTo(AuthScreen.Entry)); Assert.That(ui.Code, Is.EqualTo("123456"));
+        var error = ui.transform.Find("Entry/Authentication error");
+        Assert.That(error.gameObject.activeSelf, Is.True);
+        Assert.That(error.GetComponent<Graphic>().color, Is.EqualTo(Color.black));
+        Assert.That(error.GetComponentInChildren<Text>().supportRichText, Is.False);
+        var deadline = Time.realtimeSinceStartup + 2.2f;
+        while (Time.realtimeSinceStartup < deadline) yield return null;
+        Assert.That(error.gameObject.activeSelf, Is.False); Assert.That(ui.Code, Is.EqualTo("123456"));
+        Assert.That(Button("인증하기").interactable, Is.True);
+        ui.Present(new AuthPresentation(AuthState.Authenticated,AuthScreen.OfflineNotice,AuthAction.Continue,remainingOfflineDays:2));
+        ui.ActivateStatusAction(); yield return null;
         Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(AuthSetup.AuthScenePath));
         Assert.That(AuthStateManager.Instance.State, Is.EqualTo(AuthState.Failed));
+        ui.Present(AuthStateManager.Instance.Presentation); Button("앱 종료").onClick.Invoke();
+        Assert.That(ui.Screen, Is.EqualTo(AuthScreen.ExitConfirmation)); Assert.That(Button("확인"), Is.Not.Null);
+        ui.ActivateStatusAction(); Assert.That(platform.QuitCount, Is.EqualTo(1));
+        var now = platform.UtcNow;
+        store.Record = new AuthLocalRecord("123456",platform.DeviceId,new AuthGrant(now.AddDays(-10),now.AddDays(10),1));
+        setup = controller.ConfigureForValidation(new ExpiredBackend(),store,platform); Assert.That(setup.IsCompleted, Is.True);
+        Assert.That(ui.Screen, Is.EqualTo(AuthScreen.SubscriptionExpired)); Assert.That(Button("새 인증코드 입력"), Is.Not.Null);
+        ui.ActivateStatusAction(); Assert.That(ui.Screen, Is.EqualTo(AuthScreen.Entry)); Assert.That(ui.Code, Is.Empty);
+        store.Record = new AuthLocalRecord("123456",platform.DeviceId,new AuthGrant(now.AddDays(-10),now.AddDays(10),1));
+        setup = controller.ConfigureForValidation(new UnconfiguredAuthBackend(),store,platform); Assert.That(setup.IsCompleted, Is.True);
+        Assert.That(ui.Screen, Is.EqualTo(AuthScreen.Help)); Assert.That(Button("종료하기"), Is.Not.Null);
+        ui.ActivateStatusAction(); Assert.That(ui.Screen, Is.EqualTo(AuthScreen.ExitConfirmation));
+        ui.ActivateStatusAction(); Assert.That(platform.QuitCount, Is.EqualTo(2));
         yield return new ExitPlayMode();
+    }
+    private sealed class ExpiredBackend : IAuthBackend
+    {
+        public System.Threading.Tasks.Task<AuthStatusResponse> GetAuthStatusAsync(AuthRequest request,System.Threading.CancellationToken token)
+            => System.Threading.Tasks.Task.FromResult(AuthStatusResponse.Success(AuthStatus.Expired));
+        public System.Threading.Tasks.Task<SetAuthResponse> SetAuthAsync(AuthRequest request,System.Threading.CancellationToken token)
+            => new UnconfiguredAuthBackend().SetAuthAsync(request,token);
     }
 
     [UnityTearDown]
