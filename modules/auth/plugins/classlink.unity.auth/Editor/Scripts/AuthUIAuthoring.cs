@@ -17,9 +17,9 @@ namespace ClassLink.Unity.Auth.Editor
     // SDK authoring automation only. Deliberately has no MenuItem or consumer configuration UI.
     public static class AuthUIAuthoring
     {
-        public const string Root = "Packages/classlink.unity.auth/Runtime/UI";
-        public const string PrefabPath = Root + "/AuthUI.prefab";
-        private const string ActionsPath = Root + "/AuthUI.inputactions";
+        public const string Root = "Packages/classlink.unity.auth/Runtime/Data";
+        public const string PrefabPath = Root + "/Prefabs/AuthUI.prefab";
+        private const string ActionsPath = Root + "/Input/AuthUI.inputactions";
         private static Font regular;
         private static Font bold;
         private static Sprite logo;
@@ -29,7 +29,7 @@ namespace ClassLink.Unity.Auth.Editor
         public static void Build()
         {
             AssetDatabase.Refresh();
-            var importer = (TextureImporter)AssetImporter.GetAtPath(Root + "/Art/ClassLinkMark.png");
+            var importer = (TextureImporter)AssetImporter.GetAtPath(Root + "/Images/ClassLinkMark.png");
             importer.textureType = TextureImporterType.Sprite;
             importer.spriteImportMode = SpriteImportMode.Single;
             importer.mipmapEnabled = false;
@@ -37,7 +37,7 @@ namespace ClassLink.Unity.Auth.Editor
             importer.SaveAndReimport();
             regular = AssetDatabase.LoadAssetAtPath<Font>(Root + "/Fonts/NotoSansKR-Regular.otf");
             bold = AssetDatabase.LoadAssetAtPath<Font>(Root + "/Fonts/NotoSansKR-Bold.otf");
-            logo = AssetDatabase.LoadAssetAtPath<Sprite>(Root + "/Art/ClassLinkMark.png");
+            logo = AssetDatabase.LoadAssetAtPath<Sprite>(Root + "/Images/ClassLinkMark.png");
             if (regular == null || bold == null || logo == null) throw new InvalidOperationException("Auth UI source resources are missing.");
             EnsureInputActions();
 
@@ -46,6 +46,9 @@ namespace ClassLink.Unity.Auth.Editor
             var canvas = canvasRoot.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
             canvas.vertexColorAlwaysGammaSpace = true;
+            var trackedRaycaster = canvasRoot.GetComponent<TrackedDeviceRaycaster>();
+            trackedRaycaster.maxDistance = 8;
+            trackedRaycaster.checkFor3DOcclusion = trackedRaycaster.checkFor2DOcclusion = false;
             var rect = (RectTransform)canvasRoot.transform;
             rect.sizeDelta = new Vector2(1920, 1080);
             rect.position = new Vector3(0, 0, 3);
@@ -129,9 +132,7 @@ namespace ClassLink.Unity.Auth.Editor
                 var camera = CreateCamera(scene);
                 var instance = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath), scene);
                 instance.GetComponent<Canvas>().worldCamera = camera;
-                var events = new GameObject("Auth EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-                SceneManager.MoveGameObjectToScene(events, scene);
-                BindUIActions(events.GetComponent<InputSystemUIInputModule>());
+                CreateXRInputRig(scene, null, "Auth Input Rig");
                 EditorSceneManager.SaveScene(scene);
                 AssetDatabase.SaveAssets();
             }
@@ -143,7 +144,7 @@ namespace ClassLink.Unity.Auth.Editor
             Debug.Log("ClassLink: Figma UI authored as a world-space UGUI prefab and installed in AuthScene.");
         }
 
-        private static Camera CreateCamera(Scene scene)
+        public static Camera CreateCamera(Scene scene)
         {
             var root = new GameObject("Auth VR Camera", typeof(Camera), typeof(AudioListener));
             root.tag = "MainCamera";
@@ -219,10 +220,12 @@ namespace ClassLink.Unity.Auth.Editor
             using (var defaults = new DefaultInputActions())
             {
                 var actions = defaults.asset;
+                actions.FindAction("UI/TrackedDevicePosition", true).wantsInitialStateCheck = true;
+                actions.FindAction("UI/TrackedDeviceOrientation", true).wantsInitialStateCheck = true;
                 var player = actions.FindActionMap("Player", false);
                 if (player != null) actions.RemoveActionMap(player);
                 var diskRoot = UnityEditor.PackageManager.PackageInfo.FindForAssetPath(AuthSetup.AuthScenePath).resolvedPath;
-                File.WriteAllText(Path.Combine(diskRoot, "Runtime/UI/AuthUI.inputactions"), actions.ToJson());
+                File.WriteAllText(Path.Combine(diskRoot, "Runtime/Data/Input/AuthUI.inputactions"), actions.ToJson());
             }
             AssetDatabase.ImportAsset(ActionsPath, ImportAssetOptions.ForceSynchronousImport);
         }
@@ -230,12 +233,70 @@ namespace ClassLink.Unity.Auth.Editor
             .OfType<InputActionReference>().First(reference => reference.action.actionMap.name + "/" + reference.action.name == path);
         private static void BindUIActions(InputSystemUIInputModule module)
         {
+            module.pointerBehavior = UIPointerBehavior.AllPointersAsIs;
             module.actionsAsset = AssetDatabase.LoadAssetAtPath<InputActionAsset>(ActionsPath);
             module.point = Reference("UI/Point"); module.leftClick = Reference("UI/Click");
             module.rightClick = Reference("UI/RightClick"); module.middleClick = Reference("UI/MiddleClick");
             module.scrollWheel = Reference("UI/ScrollWheel"); module.move = Reference("UI/Navigate");
             module.submit = Reference("UI/Submit"); module.cancel = Reference("UI/Cancel");
             module.trackedDevicePosition = Reference("UI/TrackedDevicePosition"); module.trackedDeviceOrientation = Reference("UI/TrackedDeviceOrientation");
+        }
+
+        public static GameObject CreateXRInputRig(Scene scene, Transform origin, string name)
+        {
+            const string materialPath = Root + "/Materials/XRPointer.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+            if (material == null)
+            {
+                material = new Material(Graphic.defaultGraphicMaterial) { name = "XR Pointer" };
+                AssetDatabase.CreateAsset(material, materialPath);
+            }
+            var root = new GameObject(name);
+            root.SetActive(false);
+            SceneManager.MoveGameObjectToScene(root, scene);
+            root.AddComponent<EventSystem>();
+            var module = root.AddComponent<InputSystemUIInputModule>();
+            BindUIActions(module);
+            module.xrTrackingOrigin = origin;
+            var rig = root.AddComponent<AuthXRPointerRig>();
+            var serialized = new SerializedObject(rig);
+            var hands = serialized.FindProperty("hands");
+            hands.arraySize = 2;
+            for (var i = 0; i < 2; i++)
+            {
+                var hand = hands.GetArrayElementAtIndex(i);
+                hand.FindPropertyRelative("left").boolValue = i == 0;
+                var controller = new GameObject(i == 0 ? "Left Controller" : "Right Controller");
+                controller.transform.SetParent(root.transform, false);
+                var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                body.name = "Controller proxy";
+                body.transform.SetParent(controller.transform, false);
+                body.transform.localScale = new Vector3(.035f, .065f, .035f);
+                body.transform.localPosition = new Vector3(0, -.025f, 0);
+                UnityEngine.Object.DestroyImmediate(body.GetComponent<Collider>());
+                body.GetComponent<Renderer>().sharedMaterial = material;
+                var rayObject = new GameObject(controller.name + " Ray", typeof(LineRenderer));
+                rayObject.transform.SetParent(root.transform, false);
+                var ray = rayObject.GetComponent<LineRenderer>();
+                ray.sharedMaterial = material; ray.positionCount = 2; ray.useWorldSpace = true;
+                ray.startWidth = .0035f; ray.endWidth = .002f; ray.numCapVertices = 4;
+                ray.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; ray.receiveShadows = false;
+                ray.enabled = false;
+                var cursor = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                cursor.name = controller.name + " Cursor";
+                cursor.transform.SetParent(root.transform, false);
+                cursor.transform.localScale = Vector3.one * .018f;
+                UnityEngine.Object.DestroyImmediate(cursor.GetComponent<Collider>());
+                cursor.GetComponent<Renderer>().sharedMaterial = material;
+                cursor.SetActive(false); controller.SetActive(false);
+                hand.FindPropertyRelative("controller").objectReferenceValue = controller.transform;
+                hand.FindPropertyRelative("body").objectReferenceValue = body.GetComponent<Renderer>();
+                hand.FindPropertyRelative("ray").objectReferenceValue = ray;
+                hand.FindPropertyRelative("cursor").objectReferenceValue = cursor.transform;
+            }
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            root.SetActive(true);
+            return root;
         }
 
         private static RectTransform Node(string name, Transform parent, float width, float height)
@@ -299,7 +360,8 @@ namespace ClassLink.Unity.Auth.Editor
             box.raycastTarget = true;
             var button = box.gameObject.AddComponent<Button>(); button.targetGraphic = box;
             var colors = button.colors; colors.normalColor = White; colors.highlightedColor = White;
-            colors.selectedColor = White; colors.disabledColor = White; colors.pressedColor = new Color(.82f, .82f, .82f, 1);
+            colors.selectedColor = White; colors.disabledColor = White;
+            colors.highlightedColor = new Color(.65f, 1, .85f, 1); colors.pressedColor = new Color(1, .8f, .45f, 1);
             button.colors = colors;
             FillLabel(box.transform, text, size, White);
             return button;

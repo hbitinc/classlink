@@ -2,6 +2,10 @@
 
 Unity 6.3 (6000.3) UPM 패키지 `classlink.unity.auth`. Runtime 어셈블리는 `ClassLink.Unity.Auth`입니다.
 
+코드는 Runtime/Scripts, Editor/Scripts, Tests/Editor/Scripts에 둡니다.
+런타임 리소스는 Runtime/Data 아래 Scenes/Prefabs/Input/Images/Fonts/Materials로 구분합니다.
+폴더 이동 시 기존 에셋과 스크립트의 meta GUID를 유지했습니다.
+
 **빌드 0번 AuthScene → 인증 성공 → 빌드 1번 앱 시작 씬** 규칙을 사용합니다.
 Figma 기반의 Quest용 World Space UGUI 인증 화면을 AuthScene에 포함합니다.
 실제 서버/인증 방식/라이선스 정책은 미구현이며 미설정 백엔드는 항상 인증 실패를 반환합니다.
@@ -66,7 +70,7 @@ EventSystem이 들어 있습니다. 별도의 UI 선택이나 프리팹 설정�
 
 ## Quest UGUI 화면
 
-Runtime/UI/AuthUI.prefab은 편집 가능한 실제 UGUI Button/Text/레이아웃과 둥근 사각형 메시로 구성합니다.
+Runtime/Data/Prefabs/AuthUI.prefab은 편집 가능한 실제 UGUI Button/Text/레이아웃과 둥근 사각형 메시로 구성합니다.
 화면 전체를 이미지로 붙이지 않습니다. Figma의 설명·주석·관리자 웹 화면은 포함하지 않았습니다.
 입력 전/6자리 입력 완료/확인 중/성공/잘못된 코드/수량 초과/네트워크 오류/오프라인 안내/
 갱신 필요/사용기간 만료/코드 안내/종료 확인을 구현합니다. 미설정 백엔드용 서비스 연결 오류 화면도 제공합니다.
@@ -81,8 +85,17 @@ HMD 추적이 시작되면 최초 시선의 수평 방향 3m 앞, 눈높이에 �
 Canvas에는 GraphicRaycaster와 TrackedDeviceRaycaster를 함께 배치합니다.
 EventSystem의 InputSystemUIInputModule과 AuthUI.inputactions는 Unity 기본 UI 액션을 연결합니다.
 마우스/키보드/게임패드 및 일반 XRController pose/trigger 바인딩은 연결부로 제공하며,
-특정 Meta SDK, 컨트롤러 전용 흐름, 핸드 트래킹, 레이/커서 시각화는 구현하지 않습니다.
-SDK 통합 담당자가 선택한 Quest XR 런타임 및 입력 어댑터를 이 연결부에 통합해야 합니다.
+AuthScene에는 좌우 컨트롤러 프록시, 레이, 커서와 버튼 hover/press 표시를 포함합니다.
+컨트롤러로 버튼을 가리킨 뒤 검지 트리거로 클릭합니다. 녹색은 클릭 가능한 대상, 노란색은 누르는 중입니다.
+Input System UI 모듈의 실제 hit 결과를 시각화하므로 보이는 커서와 클릭 대상이 같습니다.
+OpenXR의 aim pose(pointerPosition/pointerRotation)가 있으면 사용하고, Oculus XR의 일반 device pose로 fallback합니다.
+기기 연결/해제와 추적 손실에 맞춰 입력을 해제하며 추적이 없는 컨트롤러는 보이지 않는 버튼을 누를 수 없습니다.
+특정 Meta SDK API나 XR Interaction Toolkit, 핸드 트래킹은 사용하지 않습니다.
+AuthXRPointerRig는 UI 입력 액션을 씬별로 복제하여 원본 에셋과 개발사 입력 맵을 변경하지 않습니다.
+SDK UI 모듈은 각 포인터를 독립적으로 유지해 마우스 입력이 정지한 XR 포인터를 지우지 않게 합니다.
+위치·회전은 활성화 시 현재 상태를 확인하고, 클릭은 새 입력을 기다려 씬 전환 시 눌린 트리거가 전달되지 않게 합니다.
+카메라/포인터/EventSystem 및 복제 액션은 씬과 함께 제거되며 XR 런타임을 초기화·중지·재중심하지 않습니다.
+SDK 통합 담당자는 선택한 Quest XR 런타임과 앱 시작 시 XR 초기화를 준비해야 합니다.
 Input System 1.20.0과 UGUI 2.0.0이 패키지 의존성이며 Active Input Handling은 Input System을 지원해야 합니다.
 XR 플러그인/Android XR 초기화/기기 interaction profile은 이 패키지가 설치하거나 변경하지 않습니다.
 검증 프로젝트에는 Oculus XR Plugin/OpenXR 두 경로를 별도로 구성하는 개발 자동화가 있습니다.
@@ -100,12 +113,14 @@ IAuthContinueUI.ContinueRequested도 상태 관리자의 실제 인증 성공을
 종료 확인 화면은 Figma대로 인증 화면으로 돌아가는 버튼만 제공합니다. 실제 앱 종료 동작은 연결하지 않았습니다.
 
 Noto Sans KR Regular/Bold 폰트 데이터를 포함하므로 Quest OS 폰트에 의존하지 않습니다.
-라이선스와 원본 출처는 [UI 리소스 안내](Runtime/UI/RESOURCES.md)를 참고하세요.
+라이선스와 원본 출처는 [UI 리소스 안내](Runtime/Data/RESOURCES.md)를 참고하세요.
 SDK 개발자가 원본 레이아웃을 다시 생성할 때는 Editor 전용 AuthUIAuthoring.Build를 사용합니다.
 일반 설치 시 생성기를 실행하거나 패키지에 쓰지 않으며 이미 저장한 씬/프리팹/입력 액션을 사용합니다.
 수동 프리팹 수정 후 생성기를 실행하면 해당 UI가 다시 생성되므로 둘 중 하나를 수정 원본으로 정해 관리하세요.
 
-개발용 성공 시뮬레이터는 Editor 전용으로 제한합니다. 실제 AuthScene에 Editor 백엔드가 직렬화되어 있으면 빌드를 차단합니다.
+SDK의 성공 시뮬레이터는 Editor 전용입니다. 실제 AuthScene에 Editor 백엔드가 직렬화되어 있으면 빌드를 차단합니다.
+사용자가 요청한 예외로 전용 Validation 프로젝트의 Development Demo APK만 항상 성공하는 테스트 백엔드를 주입할 수 있습니다.
+이는 빌드 중 씬 복사본에만 적용하며 SDK 원본 AuthScene과 일반 APK의 미설정 백엔드는 계속 실패합니다.
 샘플 테스트는 플레이 중에만 테스트 백엔드를 주입하고 패키지 씬을 수정하지 않습니다.
 SDK 리소스는 AuthScene의 직렬화된 씬/에셋 참조로 빌드에 포함합니다.
 

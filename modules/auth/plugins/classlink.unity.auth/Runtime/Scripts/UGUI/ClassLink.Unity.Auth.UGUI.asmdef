@@ -1,6 +1,6 @@
 {
   "name": "ClassLink.Unity.Auth.UGUI",
   "rootNamespace": "ClassLink.Unity.Auth.UGUI",
-  "references": ["ClassLink.Unity.Auth", "UnityEngine.UI"],
+  "references": ["ClassLink.Unity.Auth", "UnityEngine.UI", "Unity.InputSystem"],
   "autoReferenced": true
 }

@@ -10,6 +10,8 @@ public static class ValidationSceneHooks
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void ExpectMissingEntry()
     {
+        // Editor coroutine tests must keep advancing player frames while the user works in another window.
+        Application.runInBackground = true;
         const string key = "ClassLink.Validation.ExpectMissingEntry";
         if (!SessionState.GetBool(key, false)) return;
         SessionState.SetBool(key, false);

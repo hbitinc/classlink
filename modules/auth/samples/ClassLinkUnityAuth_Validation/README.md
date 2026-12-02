@@ -69,5 +69,39 @@ APK는 Builds/ClassLinkAuthValidation-Oculus.apk와 ClassLinkAuthValidation-Open
 구성 검사 및 빌드 결과는 Logs/ClassLinkXRValidation-*.txt와 Logs/ClassLinkXRBuild-*.txt에 기록합니다.
 이 설정 도구는 전용 Validation 프로젝트만 수정합니다. 개발사 프로젝트에는 배포하지 않습니다.
 Oculus 검증은 Unity Oculus XR Plugin 경로를 의미하며 Meta XR All-in-One SDK/OVRInput 전용 흐름까지
-설치·검증하는 것은 아닙니다. 컨트롤러 모델/레이/커서 시각화 및 핸드 트래킹은 현재 구현하지 않습니다.
+설치·검증하는 것은 아닙니다. 좌우 컨트롤러 프록시/레이/커서를 제공하며 핸드 트래킹은 구현하지 않습니다.
 두 경로의 빌드 성공과 별개로 Quest에서 양안 표시, 머리 추적, 포인팅/트리거 및 씬 전환을 확인해야 합니다.
+
+## 인증 → 개발사 VR 씬 Demo
+
+사용자 요청에 따라 전용 **Development Demo APK에서는 인증 버튼을 누르면 항상 성공**합니다.
+실제 서버 인증이 아니며 SDK 패키지의 기본 백엔드와 일반 APK는 계속 실패합니다.
+`CLASSLINK_AUTH_VALIDATION_DEMO`와 `DEVELOPMENT_BUILD`가 모두 있을 때만 데모 코드가 플레이어에 포함됩니다.
+빌드 시 씬 복사본에만 백엔드/입력 준비/DEMO 문구를 주입하며 원본 AuthScene은 변경하지 않습니다.
+
+`ClassLinkXRValidation.BuildDemoBoth()` 또는 요청 파일의 `demo-build`로 두 APK를 생성합니다.
+
+- `Builds/ClassLinkAuthValidation-OpenXR-Demo.apk`
+- `Builds/ClassLinkAuthValidation-Oculus-Demo.apk`
+
+Demo 앱 ID는 `com.withugames.classlink.auth.validation.demo`입니다. 일반 검증 앱과 구분합니다.
+시작 시 000000이 입력되어 있으므로 컨트롤러로 **인증하기**를 가리키고 검지 트리거를 누르세요.
+다른 6자리도 성공합니다. 녹색 레이/커서는 클릭 가능한 대상, 노란색은 누르는 중을 뜻합니다.
+
+인증 후 main 씬은 별도 XROrigin, HMD 카메라, 좌우 컨트롤러, UI 입력과 월드 Canvas를 사용합니다.
+상태판에는 인증 상태와 카메라/리스너/EventSystem/포인터 리그 개수, 남은 AuthScene 컨트롤러 수를 표시합니다.
+**main 씬 버튼 클릭 확인**을 눌러 main 자체 입력이 살아 있는지 클릭 횟수로 확인합니다.
+AuthScene 카메라/컨트롤러/UI/입력 액션 복사본은 제거되고 인증 상태 관리자만 유지됩니다.
+XR 런타임은 종료하거나 다시 초기화하지 않으며, 개발사 씬의 객체를 SDK가 변경하지 않습니다.
+
+XRGeneralSettings가 프로젝트의 자동 시작/종료를 담당합니다. Manager의 별도 automaticLoading/Running은
+중복 수명 관리를 피하도록 끄고 Android의 Initialize XR on Startup은 켜 둡니다.
+XR Interaction Toolkit은 사용하지 않습니다. OpenXR aim pose가 있으면 사용하고 일반 Oculus device pose로 fallback합니다.
+
+`vr-setup` 요청은 SDK UI와 Validation main 리그를 다시 생성한 뒤 전체 테스트를 실행합니다.
+main은 검증 프로젝트 전용 생성 씬이므로 수동 편집 내용을 보존해야 할 때는 이 요청을 사용하지 마세요.
+추가 XR 테스트는 가상 장치의 실제 Input System → UGUI 이벤트로 숫자 입력, 인증, 씬 교체,
+main 버튼 입력과 추적 손실 차단을 검사합니다. 실제 Quest 런타임의 동작은 실기 확인이 필요합니다.
+최종 전체 21개 테스트와 두 provider의 일반/Demo APK 4개 빌드가 통과했습니다.
+일반 APK에서 Demo 타입/문구가 제외되고 기본 실패 코드가 유지됨을 IL2CPP metadata와 씬 데이터로 확인했습니다.
+Logs/VR의 AuthPointer.png와 MainRig.png는 실제 입력 테스트 중 렌더한 확인 화면입니다.

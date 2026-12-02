@@ -39,10 +39,14 @@ public static class ClassLinkValidation
         else if (action == "xr-openxr") ClassLinkXRValidation.Configure(ClassLinkXRValidation.Provider.OpenXR);
         else if (action == "xr-oculus") ClassLinkXRValidation.Configure(ClassLinkXRValidation.Provider.Oculus);
         else if (action == "android-xr") ClassLinkXRValidation.BuildBoth();
+        else if (action == "vr-setup") { AuthUIAuthoring.Build(); ValidationSceneAuthoring.Build(); ValidationDemoBuild.EnsureBackend(); Run(); }
+        else if (action == "demo-build") ClassLinkXRValidation.BuildDemoBoth();
+        else if (action.StartsWith("test:")) RunFiltered(action.Substring(5));
         else Run();
     }
 
-    public static void Run()
+    public static void Run() => RunFiltered(null);
+    private static void RunFiltered(string testName)
     {
         try
         {
@@ -55,7 +59,8 @@ public static class ClassLinkValidation
             try
             {
                 runner.Execute(new ExecutionSettings(new Filter
-                { testMode = TestMode.EditMode, assemblyNames = new[] { "ClassLink.Unity.Auth.Editor.Tests", "ClassLink.Unity.Auth.Validation.Tests" } }));
+                { testMode = TestMode.EditMode, assemblyNames = new[] { "ClassLink.Unity.Auth.Editor.Tests", "ClassLink.Unity.Auth.Validation.Tests" },
+                  testNames = testName == null ? null : new[] { testName } }));
             }
             finally { UnityEngine.Object.DestroyImmediate(runner); }
         }

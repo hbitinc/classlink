@@ -1,0 +1,5 @@
+{
+  "name": "ClassLink.Unity.Auth.Validation.Runtime",
+  "references": ["ClassLink.Unity.Auth", "ClassLink.Unity.Auth.UGUI", "UnityEngine.UI"],
+  "autoReferenced": true
+}

@@ -50,8 +50,9 @@ public static class ClassLinkXRValidation
             if (!store.HasManagerSettingsForBuildTarget(target)) store.CreateDefaultManagerSettingsForBuildTarget(target);
             var general = store.SettingsForBuildTarget(target);
             general.InitManagerOnStart = target == BuildTargetGroup.Android;
-            general.Manager.automaticLoading = target == BuildTargetGroup.Android;
-            general.Manager.automaticRunning = target == BuildTargetGroup.Android;
+            // XRGeneralSettings owns startup/shutdown. Avoid a second lifecycle on this settings object.
+            general.Manager.automaticLoading = false;
+            general.Manager.automaticRunning = false;
             // Editor tests use a flat preview; Android initializes its provider before AuthScene starts.
             if (!general.Manager.TrySetLoaders(new List<XRLoader>())) throw new InvalidOperationException("Cannot clear XR loaders.");
             EditorUtility.SetDirty(general);
@@ -170,15 +171,27 @@ public static class ClassLinkXRValidation
         Debug.Log("ClassLink validation: Oculus and OpenXR settings passed; OpenXR is active.");
     }
 
-    public static void BuildBoth()
+    public static void BuildBoth() => BuildVariants(false);
+    public static void BuildDemoBoth() => BuildVariants(true);
+
+    private static void BuildVariants(bool demo)
     {
         if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
             throw new InvalidOperationException("Switch the validation project to Android before building XR variants.");
         Directory.CreateDirectory("Builds");
         var previousBundle = EditorUserBuildSettings.buildAppBundle;
+        var previousId = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
+        var previousName = PlayerSettings.productName;
         try
         {
             EditorUserBuildSettings.buildAppBundle = false;
+            if (demo)
+            {
+                ValidationDemoBuild.EnsureBackend();
+                SessionState.SetBool(ValidationDemoBuild.BuildFlag, true);
+                PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.withugames.classlink.auth.validation.demo");
+                PlayerSettings.productName = "ClassLink Auth Validation DEMO";
+            }
             foreach (var provider in new[] { Provider.Oculus, Provider.OpenXR })
             {
                 Configure(provider);
@@ -186,15 +199,21 @@ public static class ClassLinkXRValidation
                 var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
                 {
                     scenes = AuthSetup.EffectiveScenes(), target = BuildTarget.Android,
-                    locationPathName = "Builds/ClassLinkAuthValidation-" + provider + ".apk", options = BuildOptions.None
+                    locationPathName = "Builds/ClassLinkAuthValidation-" + provider + (demo ? "-Demo" : "") + ".apk",
+                    options = demo ? BuildOptions.Development : BuildOptions.None,
+                    extraScriptingDefines = demo ? new[] { "CLASSLINK_AUTH_VALIDATION_DEMO" } : Array.Empty<string>()
                 });
-                File.WriteAllText("Logs/ClassLinkXRBuild-" + provider + ".txt", report.summary.result + "\n" + report.SummarizeErrors());
+                File.WriteAllText("Logs/ClassLinkXRBuild-" + provider + (demo ? "-Demo" : "") + ".txt", report.summary.result + "\n" + report.SummarizeErrors());
                 if (report.summary.result != BuildResult.Succeeded) throw new InvalidOperationException(provider + " APK build failed.");
             }
         }
         finally
         {
             EditorUserBuildSettings.buildAppBundle = previousBundle;
+            SessionState.SetBool(ValidationDemoBuild.BuildFlag, false);
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, previousId);
+            PlayerSettings.productName = previousName;
+            AssetDatabase.SaveAssets();
             Configure(Provider.OpenXR);
         }
     }

@@ -1,0 +1,230 @@
+using System.Collections;
+using System.Linq;
+using System.IO;
+using ClassLink.Unity.Auth;
+using ClassLink.Unity.Auth.Editor;
+using ClassLink.Unity.Auth.UGUI;
+using ClassLink.Unity.Auth.Validation;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.InputSystem.XR;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+
+public sealed class XRPointerValidationTests
+{
+    private XRController device;
+    private bool useAim;
+    private bool sampleTracked;
+    private float sampleTrigger;
+    private Vector3 samplePosition;
+    private Quaternion sampleRotation = Quaternion.identity;
+    private InputSettings.BackgroundBehavior previousBackground;
+    private bool changedBackground;
+    private InputSettings.EditorInputBehaviorInPlayMode previousEditorInput;
+    private const string BackendPath = "Assets/_Project/Demo/ValidationDemoBackend.asset";
+
+    [UnityTest]
+    public IEnumerator OpenXRAimPoseClicksAndDemoTransitionReplaceTheEntireRig()
+    {
+        yield return new EnterPlayMode();
+        yield return null;
+        var authCamera = Camera.main;
+        var authRig = Object.FindFirstObjectByType<AuthXRPointerRig>();
+        var authModule = authRig.GetComponent<InputSystemUIInputModule>();
+        var ownedActions = authModule.actionsAsset;
+        Assert.That(AssetDatabase.GetAssetPath(ownedActions), Is.Empty, "The rig must use a private input asset.");
+        var source = AssetDatabase.LoadAssetAtPath<InputActionAsset>(AuthUIAuthoring.Root + "/Input/AuthUI.inputactions");
+        var sourceBindings = source.ToJson();
+        var ui = Object.FindFirstObjectByType<AuthUGUIView>();
+        AddController(true);
+        yield return Frames(4);
+        var key = ui.GetComponentsInChildren<Button>(true).Single(button => button.name == "1");
+        Aim(key.transform.position, Vector3.zero);
+        yield return Frames(4);
+        Assert.That(authModule.GetLastRaycastResult(device.deviceId).gameObject, Is.Not.Null);
+        Assert.That(authRig.GetComponentsInChildren<LineRenderer>(true).Count(line => line.enabled), Is.EqualTo(1));
+        Capture(authCamera, "AuthPointer");
+        yield return Click();
+        Assert.That(ui.Code, Is.EqualTo("1"), "Input System must deliver the actual XR trigger event to UGUI.");
+        ui.ClearCode();
+        for (var i = 0; i < 6; i++) ui.PressDigit(0);
+        var entry = Object.FindFirstObjectByType<AuthSceneController>();
+        var serialized = new SerializedObject(entry);
+        serialized.FindProperty("backend").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AuthBackendProvider>(BackendPath);
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        var submit = ui.GetComponentsInChildren<Button>(true).Single(button => button.name == "인증하기");
+        Aim(submit.transform.position, Vector3.zero);
+        yield return Frames(3);
+        yield return Click();
+        var deadline = Time.realtimeSinceStartup + 10;
+        while (SceneManager.GetActiveScene().buildIndex != 1 && Time.realtimeSinceStartup < deadline) yield return null;
+        yield return Frames(4);
+        Assert.That(SceneManager.GetActiveScene().buildIndex, Is.EqualTo(1));
+        Assert.That(authCamera == null && authRig == null && authModule == null && ownedActions == null, Is.True);
+        Assert.That(Object.FindObjectsByType<Camera>(FindObjectsSortMode.None).Length, Is.EqualTo(1));
+        Assert.That(Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Length, Is.EqualTo(1));
+        Assert.That(Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Length, Is.EqualTo(1));
+        Assert.That(Object.FindObjectsByType<AuthXRPointerRig>(FindObjectsSortMode.None).Length, Is.EqualTo(1));
+        Assert.That(Object.FindObjectsByType<AuthSceneController>(FindObjectsSortMode.None), Is.Empty);
+        Assert.That(Object.FindObjectsByType<AuthStateManager>(FindObjectsSortMode.None).Length, Is.EqualTo(1));
+        Assert.That(AuthStateManager.Instance.State, Is.EqualTo(AuthState.Authenticated));
+        var main = Object.FindFirstObjectByType<ValidationMainRig>();
+        Assert.That(main, Is.Not.Null);
+        Assert.That(main.ClickCount, Is.Zero);
+        Assert.That(device.added, Is.True, "Virtual controller survived scene load");
+        Assert.That(device.enabled, Is.True, "Virtual controller enabled after scene load");
+        Assert.That(XRController.rightHand, Is.SameAs(device));
+        var mainButton = main.GetComponentInChildren<Button>();
+        Capture(Camera.main, "MainRig");
+        var mainModule = Object.FindFirstObjectByType<InputSystemUIInputModule>();
+        var origin = mainModule.xrTrackingOrigin;
+        Aim(mainButton.transform.position, origin != null ? origin.position : Vector3.zero);
+        yield return Frames(4);
+        Capture(Camera.main, "MainRig");
+        var hit = mainModule.GetLastRaycastResult(device.deviceId);
+        Assert.That(hit.gameObject != null ? ExecuteEvents.GetEventHandler<IPointerClickHandler>(hit.gameObject) : null,
+            Is.EqualTo(mainButton.gameObject), "The main rig must acquire a stationary controller pose after scene handoff.");
+        yield return Click();
+        Assert.That(main.ClickCount, Is.EqualTo(1), "The new scene must handle its own XR input.");
+        Capture(Camera.main, "MainRig");
+        Assert.That(source.ToJson(), Is.EqualTo(sourceBindings), "Runtime bindings must not modify the source asset.");
+        RestoreBackground();
+        yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
+    public IEnumerator GenericOculusPoseFallbackStopsInputWhenTrackingIsLost()
+    {
+        yield return new EnterPlayMode();
+        yield return null;
+        AddController(false);
+        yield return Frames(4);
+        var rig = Object.FindFirstObjectByType<AuthXRPointerRig>();
+        var ui = Object.FindFirstObjectByType<AuthUGUIView>();
+        var key = ui.GetComponentsInChildren<Button>(true).Single(button => button.name == "2");
+        Aim(key.transform.position, Vector3.zero);
+        yield return Frames(4);
+        yield return Click();
+        Assert.That(ui.Code, Is.EqualTo("2"));
+        sampleTracked = false;
+        yield return Frames(4);
+        Assert.That(rig.GetComponentsInChildren<LineRenderer>(true).All(line => !line.enabled), Is.True);
+        yield return Click();
+        Assert.That(ui.Code, Is.EqualTo("2"), "An untracked controller must not click an invisible target.");
+        sampleTracked = true;
+        yield return Frames(4);
+        yield return Click();
+        Assert.That(ui.Code, Is.EqualTo("22"), "Input must resume when the same controller is tracked again.");
+        RestoreBackground();
+        yield return new ExitPlayMode();
+    }
+
+    private void AddController(bool aim)
+    {
+        previousBackground = InputSystem.settings.backgroundBehavior;
+        previousEditorInput = InputSystem.settings.editorInputBehaviorInPlayMode;
+        changedBackground = true;
+        InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+        InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+        var extras = aim ? ",{\"name\":\"pointerPosition\",\"layout\":\"Vector3\"},{\"name\":\"pointerRotation\",\"layout\":\"Quaternion\"}" : "";
+        InputSystem.RegisterLayout("{\"name\":\"ClassLinkValidationController\",\"extend\":\"XRController\",\"controls\":[{\"name\":\"trigger\",\"layout\":\"Axis\"}" + extras + "]}");
+        device = (XRController)InputSystem.AddDevice("ClassLinkValidationController");
+        InputSystem.SetDeviceUsage(device, UnityEngine.InputSystem.CommonUsages.RightHand);
+        useAim = aim;
+        sampleTracked = true;
+        sampleTrigger = 0;
+        InputSystem.onBeforeUpdate += FeedSample;
+    }
+
+    private void Aim(Vector3 target, Vector3 origin)
+    {
+        samplePosition = new Vector3(.1f, -.2f, .1f);
+        sampleRotation = Quaternion.LookRotation(target - origin - samplePosition);
+    }
+
+    // Model a runtime's continuous device samples in the player update, rather than enqueueing
+    // from the EditMode test coroutine (which has a separate Editor input state buffer).
+    private void FeedSample()
+    {
+        if (device == null || !device.added || InputState.currentUpdateType == InputUpdateType.Editor) return;
+        InputSystem.QueueDeltaStateEvent(device.isTracked, sampleTracked ? (byte)1 : (byte)0);
+        InputSystem.QueueDeltaStateEvent(device.trackingState, sampleTracked ? 3 : 0);
+        InputSystem.QueueDeltaStateEvent(device.devicePosition, useAim ? new Vector3(-2, -2, -2) : samplePosition);
+        InputSystem.QueueDeltaStateEvent(device.deviceRotation, useAim ? Quaternion.Euler(0, 160, 0) : sampleRotation);
+        if (useAim)
+        {
+            InputSystem.QueueDeltaStateEvent(device.GetChildControl<Vector3Control>("pointerPosition"), samplePosition);
+            InputSystem.QueueDeltaStateEvent(device.GetChildControl<QuaternionControl>("pointerRotation"), sampleRotation);
+        }
+        InputSystem.QueueDeltaStateEvent(device.GetChildControl<AxisControl>("trigger"), sampleTrigger);
+    }
+
+    private IEnumerator Click()
+    {
+        sampleTrigger = 1;
+        yield return Frames(2);
+        sampleTrigger = 0;
+        yield return Frames(2);
+    }
+    private static IEnumerator Frames(int count)
+    {
+        var target = Time.frameCount + count;
+        var deadline = Time.realtimeSinceStartup + 10;
+        while (Time.frameCount < target && Time.realtimeSinceStartup < deadline) yield return null;
+        Assert.That(Time.frameCount, Is.GreaterThanOrEqualTo(target), "Player frames must advance during the XR test.");
+    }
+    private static void Capture(Camera camera, string name)
+    {
+        Directory.CreateDirectory("Logs/VR");
+        var target = new RenderTexture(1920, 1080, 24);
+        var pixels = new Texture2D(1920, 1080, TextureFormat.RGB24, false);
+        var previous = RenderTexture.active;
+        var previousTarget = camera.targetTexture;
+        try
+        {
+            camera.targetTexture = target;
+            Canvas.ForceUpdateCanvases();
+            camera.Render();
+            Canvas.ForceUpdateCanvases();
+            camera.Render();
+            RenderTexture.active = target;
+            pixels.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0);
+            pixels.Apply();
+            File.WriteAllBytes("Logs/VR/" + name + ".png", pixels.EncodeToPNG());
+        }
+        finally
+        {
+            camera.targetTexture = previousTarget;
+            RenderTexture.active = previous;
+            Object.DestroyImmediate(pixels);
+            Object.DestroyImmediate(target);
+        }
+    }
+
+    private void RestoreBackground()
+    {
+        if (changedBackground)
+        {
+            InputSystem.settings.backgroundBehavior = previousBackground;
+            InputSystem.settings.editorInputBehaviorInPlayMode = previousEditorInput;
+        }
+        changedBackground = false;
+    }
+
+    [UnityTearDown]
+    public IEnumerator Cleanup()
+    {
+        InputSystem.onBeforeUpdate -= FeedSample;
+        RestoreBackground();
+        if (device != null && device.added) InputSystem.RemoveDevice(device);
+        if (Application.isPlaying) yield return new ExitPlayMode();
+    }
+}
