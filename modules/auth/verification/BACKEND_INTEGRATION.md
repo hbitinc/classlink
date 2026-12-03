@@ -60,7 +60,8 @@ Unity 6000.3.23f1에서 날짜 정책 및 정지 처리 제거 후 일반 테스
 HTTP 오류의 오프라인 우회 차단, 요청 전/응답 후 취소를 검증한다.
 구조 검사도 **58 package assets/folders PASS**다.
 일반 결과는 Logs/ClassLinkAuthBackendTests.xml, 수신 응답 기반 검증은 Logs/ClassLinkAuthBackendCapturedFlow.json에 보관한다.
-APK 재빌드와 Quest 실기 연결은 아직 실행하지 않았다.
+2026-12-03 일반 Oculus/OpenXR APK의 ARM64/IL2CPP 빌드 및 패키지 검증을 마쳤다.
+파일·해시·서버 설정과 사용자의 오큘러스 실기 정상 동작 확인은 [APK_DELIVERY.md](APK_DELIVERY.md)에 기록했다.
 
 Validation 프로젝트의 기존 파일 요청 브리지에 backend-dev를 요청하면 해당 프로젝트의 Define을 설정하고
 AuthBackendLiveTests.DevelopmentServer를 실행한다. 일반 테스트에서는 이 네트워크 검증을 건너뛴다.
