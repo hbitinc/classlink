@@ -395,7 +395,7 @@ namespace ClassLink.Unity.Auth.Editor
             var group = Vertical(brand, 2); group.childAlignment = TextAnchor.MiddleLeft;
             Label("ClassLink", brand, "ClassLink", 32, 38, White, true, 150).alignment = TextAnchor.MiddleLeft;
             Label("License service", brand, "LICENSE SERVICE", 16, 19, Hex("A9B9D1"), false, 150).alignment = TextAnchor.MiddleLeft;
-            Label("SDK version", header, "SDK v1.0", 18, 22, Hex("A9B9D1"), false, 74);
+            Label("SDK version", header, "SDK v1.1.1", 18, 22, Hex("A9B9D1"), false, 74);
         }
         private static void Footer(Transform parent) => Label("Powered by", parent, "Powered by ClassLink · HBIT Inc.", 18, 22, Hex("7C90AE"));
         private static void Set(SerializedObject target, string name, UnityEngine.Object value) => target.FindProperty(name).objectReferenceValue = value;

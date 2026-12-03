@@ -36,6 +36,7 @@ public static class ClassLinkValidation
         else if (action == "capture-ui") AuthUIAuthoring.CaptureAllScreens();
         else if (action == "packages") UnityEditor.PackageManager.Client.Resolve();
         else if (action == "backend-dev") ConfigureDevelopmentBackend();
+        else if (action == "backend-live") ConfigureLiveBackend();
         else if (action == "android") BuildAndroid();
         else if (action == "xr-setup") ClassLinkXRValidation.ValidateBoth();
         else if (action == "xr-openxr") ClassLinkXRValidation.Configure(ClassLinkXRValidation.Provider.OpenXR);
@@ -48,6 +49,19 @@ public static class ClassLinkValidation
     }
 
     public static void Run() => RunFiltered(null);
+    private static void ConfigureLiveBackend()
+    {
+        foreach (var target in new[] { UnityEditor.Build.NamedBuildTarget.Android, UnityEditor.Build.NamedBuildTarget.Standalone })
+        {
+            var defines = PlayerSettings.GetScriptingDefineSymbols(target);
+            var remaining = Array.FindAll(defines.Split(';'), value => !string.IsNullOrWhiteSpace(value) && value != "BACKEND_DEV");
+            var updated = string.Join(";",remaining);
+            if (defines != updated) PlayerSettings.SetScriptingDefineSymbols(target,updated);
+        }
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+        // Configuration only: never probe the live server or enter Play automatically.
+    }
     private static void ConfigureDevelopmentBackend()
     {
         foreach (var target in new[] { UnityEditor.Build.NamedBuildTarget.Android, UnityEditor.Build.NamedBuildTarget.Standalone })

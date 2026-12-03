@@ -37,6 +37,7 @@ Test Runner의 EditMode 또는 `ClassLinkValidation.Run()`을 사용합니다.
 | --- | --- |
 | tests | 전체 패키지/프로젝트 테스트 |
 | packages | 변경된 로컬 UPM 패키지의 의존성 재확인 |
+| backend-live | Android/Standalone에서 BACKEND_DEV만 제거. 서버 호출·Play 없이 라이브 설정으로 전환 |
 | test:<전체 테스트 이름> | 선택 테스트 |
 | ui | SDK UI/씬 재생성 후 테스트 |
 | vr-setup | SDK UI 및 Validation main 리그 재생성 후 테스트 |
@@ -92,4 +93,7 @@ SDK 원본 씬의 backend는 비워 둡니다. 일반 APK와 암호화 저장 �
 
 일반 APK의 이름에는 -Demo가 없으며 실제 ClassLink 서버의 성공 응답으로 인증합니다.
 BACKEND_DEV가 있으면 개발 서버, 없으면 라이브 서버를 사용합니다. Demo는 실제 API를 호출하지 않습니다.
+현재 기본 설정은 BACKEND_DEV가 없는 라이브 서버용이며 Auth 패키지 버전은 1.1.1입니다.
+라이브 서버 준비 전에는 설정만 적용하며 실제 인증 검증은 수행하지 않습니다.
+이전 전달 APK는 개발 서버용으로 빌드된 파일이며 이 설정 변경으로 기존 APK가 바뀌지는 않습니다.
 빌드 성공은 Quest 실기에서 양안 표시/HMD/좌우 입력/저장·재실행/오프라인 전환까지 확인했다는 뜻은 아닙니다.

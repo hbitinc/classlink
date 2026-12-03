@@ -1,5 +1,8 @@
 # 실제 인증 API 연결 — 2026-12-03
 
+현재 소스/Validation 설정은 사용자 요청에 따라 **SDK 1.1.1 / BACKEND_DEV 제거 / 라이브 서버용**으로 변경했다.
+라이브 서버 준비 전이므로 접속·인증·APK 재빌드는 하지 않는다. 아래 개발 서버 검증 결과와 기존 전달 APK는 당시 기록이다.
+
 ## 구현
 
 - 기본 IAuthBackend를 ClassLinkAuthBackend로 연결했다. AuthScene의 provider 에셋은 필요하지 않다.
@@ -16,7 +19,8 @@
   실제 네트워크 연결 오류/타임아웃만 기존 오프라인 정책으로 전달한다.
 - 개발 캐시는 auth-development.cache와 development 키 영역으로 분리한다.
   라이브 auth.cache/production 및 Demo 영역의 캐시를 개발 인증으로 재사용하지 않는다.
-- 일반 개발사 프로젝트의 Define을 자동 변경하지 않는다. Validation 프로젝트만 요청에 따라 Android/Standalone에 BACKEND_DEV를 추가했다.
+- 일반 개발사 프로젝트의 Define을 자동 변경하지 않는다. 개발 검증 때 Validation의 Android/Standalone에 BACKEND_DEV를 추가했으며,
+  현재는 후속 요청에 따라 제거했다. 개발·라이브 캐시는 삭제하거나 서로 옮기지 않았다.
 
 ## 개발 서버 접속
 

@@ -1,12 +1,22 @@
 # ClassLink Unity Auth
 
-Unity 6.3 (6000.3) UPM 패키지 `classlink.unity.auth`. Runtime 어셈블리는 `ClassLink.Unity.Auth`이며
+Unity 6.3 (6000.3) UPM 패키지 `classlink.unity.auth` 버전 **1.1.1**. Runtime 어셈블리는 `ClassLink.Unity.Auth`이며
 UGUI/Editor/Test 어셈블리를 분리합니다. 코드는 Scripts, 리소스는 Runtime/Data의
 Scenes/Prefabs/Input/Images/Fonts/Materials에 둡니다. 기존 에셋·스크립트 GUID를 유지합니다.
 
 ## 설치와 시작 씬
 
-Unity Package Manager의 Install package from disk에서 package.json을 선택합니다.
+Unity의 Window > Package Management > Package Manager를 열고,
+추가 메뉴에서 **Install package from git URL**을 선택해 다음 주소를 입력합니다.
+
+```text
+https://github.com/hbitinc/classlink.git?path=/modules/auth/plugins/classlink.unity.auth#main
+```
+
+Git과 Git LFS가 설치되어 있어야 하며, 저장소 접근 권한이 필요합니다.
+설치 후 ClassLink Auth 패키지가 표시되고 컴파일이 완료되는지 확인합니다.
+외부 개발자용 간단한 PowerPoint 가이드는 저장소의 `modules/auth/document`에 있습니다.
+
 Input System 1.20.0, UGUI 2.0.0, Unity XR/JSON 직렬화/UnityWebRequest 모듈을 사용합니다.
 프로젝트의 Active Input Handling이 Input System을 지원해야 합니다.
 
