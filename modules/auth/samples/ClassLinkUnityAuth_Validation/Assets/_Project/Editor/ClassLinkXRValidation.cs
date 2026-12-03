@@ -174,6 +174,18 @@ public static class ClassLinkXRValidation
     public static void BuildBoth() => BuildVariants(false);
     public static void BuildDemoBoth() => BuildVariants(true);
 
+    public static string AuthPackageVersion =>
+        UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(AuthSetup).Assembly)?.version
+        ?? throw new InvalidOperationException("Cannot determine the installed ClassLink Auth package version.");
+
+    public static string ApkPath(string variant)
+    {
+        var development = PlayerSettings.GetScriptingDefineSymbols(NamedBuildTarget.Android)
+            .Split(';').Any(value => value.Trim() == "BACKEND_DEV");
+        return "Builds/classlink-auth-validation-" + variant.ToLowerInvariant() + "-" +
+            (development ? "dev" : "live") + "-v" + AuthPackageVersion.ToLowerInvariant() + ".apk";
+    }
+
     private static void BuildVariants(bool demo)
     {
         if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
@@ -182,9 +194,11 @@ public static class ClassLinkXRValidation
         var previousBundle = EditorUserBuildSettings.buildAppBundle;
         var previousId = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
         var previousName = PlayerSettings.productName;
+        var previousVersion = PlayerSettings.bundleVersion;
         try
         {
             EditorUserBuildSettings.buildAppBundle = false;
+            PlayerSettings.bundleVersion = AuthPackageVersion;
             if (demo)
             {
                 ValidationDemoBuild.EnsureBackend();
@@ -196,14 +210,16 @@ public static class ClassLinkXRValidation
             {
                 Configure(provider);
                 Validate(provider);
+                var apkPath = ApkPath(provider + (demo ? "-demo" : ""));
                 var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
                 {
                     scenes = AuthSetup.EffectiveScenes(), target = BuildTarget.Android,
-                    locationPathName = "Builds/ClassLinkAuthValidation-" + provider + (demo ? "-Demo" : "") + ".apk",
+                    locationPathName = apkPath,
                     options = demo ? BuildOptions.Development : BuildOptions.None,
                     extraScriptingDefines = demo ? new[] { "CLASSLINK_AUTH_VALIDATION_DEMO" } : Array.Empty<string>()
                 });
-                File.WriteAllText("Logs/ClassLinkXRBuild-" + provider + (demo ? "-Demo" : "") + ".txt", report.summary.result + "\n" + report.SummarizeErrors());
+                File.WriteAllText("Logs/" + Path.GetFileNameWithoutExtension(apkPath) + ".txt",
+                    report.summary.result + "\n" + report.summary.totalSize + " bytes\n" + report.SummarizeErrors());
                 if (report.summary.result != BuildResult.Succeeded) throw new InvalidOperationException(provider + " APK build failed.");
             }
         }
@@ -213,6 +229,7 @@ public static class ClassLinkXRValidation
             SessionState.SetBool(ValidationDemoBuild.BuildFlag, false);
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, previousId);
             PlayerSettings.productName = previousName;
+            PlayerSettings.bundleVersion = previousVersion;
             AssetDatabase.SaveAssets();
             Configure(Provider.OpenXR);
         }

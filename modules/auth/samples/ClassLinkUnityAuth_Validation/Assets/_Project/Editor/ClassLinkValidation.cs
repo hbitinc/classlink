@@ -121,7 +121,7 @@ public static class ClassLinkValidation
             var options = new BuildPlayerOptions
             {
                 scenes = new[] { "Assets/_Project/Scenes/main.unity" },
-                locationPathName = "Builds/Rejected.apk",
+                locationPathName = ClassLinkXRValidation.ApkPath("rejected"),
                 target = BuildTarget.Android,
                 options = BuildOptions.None
             };
@@ -144,7 +144,7 @@ public static class ClassLinkValidation
             {
                 EditorUserBuildSettings.buildAppBundle = false;
                 options.scenes = AuthSetup.EffectiveScenes();
-                options.locationPathName = "Builds/ClassLinkAuthValidation.apk";
+                options.locationPathName = ClassLinkXRValidation.ApkPath("android");
                 var report = BuildPipeline.BuildPlayer(options);
                 File.WriteAllText("Logs/ClassLinkAndroidBuild.txt", $"{report.summary.result}\n{report.summary.totalSize} bytes\n{report.SummarizeErrors()}");
             }

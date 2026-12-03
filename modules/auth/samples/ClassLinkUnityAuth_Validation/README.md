@@ -75,8 +75,11 @@ SDK 원본 입력 액션을 바꾸거나 인증 리그를 main으로 옮기지 �
 
 ## Development Demo APK
 
-- Builds/ClassLinkAuthValidation-OpenXR-Demo.apk
-- Builds/ClassLinkAuthValidation-Oculus-Demo.apk
+APK 이름은 소문자로 `classlink-auth-validation-{xr}-{환경}-v{SDK 버전}.apk` 형식을 사용합니다.
+XR 종류는 `openxr`/`oculus`, 환경은 Android의 BACKEND_DEV 유무에 따라 `dev`/`live`입니다.
+예: `classlink-auth-validation-openxr-live-v1.1.1.apk`.
+SDK 버전은 설치된 패키지에서 읽으며 두 XR APK 내부의 앱 버전에도 적용합니다.
+Demo 파일에는 XR 종류 다음에 `-demo`가 추가됩니다. 서버 환경 표기와 관계없이 Demo는 실제 API를 호출하지 않습니다.
 
 Demo 앱 ID는 `com.withugames.classlink.auth.validation.demo`입니다.
 CLASSLINK_AUTH_VALIDATION_DEMO와 DEVELOPMENT_BUILD가 모두 있을 때만 테스트 서버 대역을 포함합니다.
@@ -91,9 +94,9 @@ SDK 원본 씬의 backend는 비워 둡니다. 일반 APK와 암호화 저장 �
 새 설치에서 캐시도 인터넷도 없으면 인증코드 안내가 표시됩니다.
 입력 화면부터 다시 검사하려면 기기의 Demo 앱 데이터를 지운 뒤 실행합니다.
 
-일반 APK의 이름에는 -Demo가 없으며 실제 ClassLink 서버의 성공 응답으로 인증합니다.
+일반 APK의 이름에는 -demo가 없으며 실제 ClassLink 서버의 성공 응답으로 인증합니다.
 BACKEND_DEV가 있으면 개발 서버, 없으면 라이브 서버를 사용합니다. Demo는 실제 API를 호출하지 않습니다.
 현재 기본 설정은 BACKEND_DEV가 없는 라이브 서버용이며 Auth 패키지 버전은 1.1.1입니다.
-라이브 서버 준비 전에는 설정만 적용하며 실제 인증 검증은 수행하지 않습니다.
+라이브 서버 준비 전에도 라이브 검증용 APK를 빌드할 수 있으며, 실제 서버 인증 검증은 준비 후 진행합니다.
 이전 전달 APK는 개발 서버용으로 빌드된 파일이며 이 설정 변경으로 기존 APK가 바뀌지는 않습니다.
 빌드 성공은 Quest 실기에서 양안 표시/HMD/좌우 입력/저장·재실행/오프라인 전환까지 확인했다는 뜻은 아닙니다.
