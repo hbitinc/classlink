@@ -102,8 +102,8 @@ namespace ClassLink.Unity.Auth.UGUI
                 case AuthScreen.Success: title = "인증이 완료되었습니다!"; body = "이제 VR 콘텐츠를 이용하실 수 있습니다."; label = "콘텐츠 시작하기"; tone = Hex("59DCA5"); break;
                 case AuthScreen.OfflineNotice: title = "오프라인 사용 안내"; body = "인터넷에 연결되어 있지 않습니다."; extra = "남은 오프라인 사용기간: " + presentation.RemainingOfflineDays + "일"; label = "콘텐츠 시작"; tone = Hex("F2C16B"); break;
                 case AuthScreen.OfflineExpired: title = "인증 갱신 필요"; body = "오프라인 사용기간이 만료되었습니다."; extra = "인터넷에 연결해 주세요."; label = presentation.PrimaryAction == AuthAction.ConfirmExit ? "종료하기" : "다시 인증하기"; tone = Hex("FF8585"); break;
-                case AuthScreen.SubscriptionExpired: title = "사용기간 만료"; body = "콘텐츠 사용기간이 종료되었거나 인증이 정지되었습니다."; label = presentation.PrimaryAction == AuthAction.ConfirmExit ? "종료하기" : "새 인증코드 입력"; tone = Hex("F2C16B"); break;
-                case AuthScreen.Help: title = "인증코드 안내"; body = "구매한 학교 담당 선생님에게 문의해 주세요."; extra = "클래스링크 콘텐츠몰에서 인증코드를 확인할 수 있습니다."; label = "종료하기"; break;
+                case AuthScreen.SubscriptionExpired: title = "사용기간 만료"; body = "콘텐츠 사용기간이 종료되었습니다."; label = presentation.PrimaryAction == AuthAction.ConfirmExit ? "종료하기" : "새 인증코드 입력"; tone = Hex("F2C16B"); break;
+                case AuthScreen.Help: title = "인증코드 안내"; body = "클래스링크에 문의해주시기 바랍니다."; extra = "Mail. class_link@naver.com / Tel. 010-8076-4199"; label = "종료하기"; break;
                 case AuthScreen.ExitConfirmation: title = "앱을 종료하시겠습니까?"; body = "인증되지 않은 콘텐츠는 사용할 수 없습니다."; label = "확인"; tone = Color.white; break;
             }
             statusTitle.text = title; statusTitle.color = tone;

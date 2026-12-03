@@ -69,6 +69,11 @@ namespace ClassLink.Unity.Auth.Editor
                 var slot = Box("Digit " + i, code, 64, 76, Hex("131E31"), 14);
                 digits[i] = FillLabel(slot.transform, "·", 36, White);
             }
+            var error = Box("Authentication error", entry, 900, 34, Color.black, 0);
+            var errorLabel = FillLabel(error.transform, "", 23, Hex("FF8585"));
+            errorLabel.supportRichText = false; errorLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+            errorLabel.resizeTextForBestFit = true; errorLabel.resizeTextMinSize = 14; errorLabel.resizeTextMaxSize = 23;
+            error.gameObject.SetActive(false);
             var keypad = Node("Numeric keypad", entry, 478, 316);
             Vertical(keypad, 12);
             var numbers = new Button[10]; Button clear = null, delete = null;
@@ -86,14 +91,9 @@ namespace ClassLink.Unity.Auth.Editor
                     else delete = button;
                 }
             }
-            var error = Box("Authentication error", entry, 900, 34, Color.black, 0);
-            var errorLabel = FillLabel(error.transform, "", 23, Hex("FF8585"));
-            errorLabel.supportRichText = false; errorLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
-            errorLabel.resizeTextForBestFit = true; errorLabel.resizeTextMinSize = 14; errorLabel.resizeTextMaxSize = 23;
-            error.gameObject.SetActive(false);
             var submit = Button("인증하기", entry, 560, 76, Hex("243754"), 28);
-            var links = Row("Exit", entry, 100, 26, 0);
-            var exit = Link("앱 종료", links, 100);
+            var links = Row("Exit", entry, 110, 26, 0);
+            var exit = ExitButton(links);
             Footer(entry);
 
             var status = Stack("Status", canvasRoot.transform);
@@ -375,11 +375,15 @@ namespace ClassLink.Unity.Auth.Editor
             FillLabel(box.transform, text, size, White);
             return button;
         }
-        private static Button Link(string text, Transform parent, float width)
+        private static Button ExitButton(Transform parent)
         {
-            var label = Label(text, parent, text, 22, 26, Hex("A9B9D1"), false, width);
-            label.raycastTarget = true;
-            var button = label.gameObject.AddComponent<Button>(); button.targetGraphic = label;
+            var row = Row("앱 종료", parent, 110, 26, 8);
+            var hitArea = row.gameObject.AddComponent<AuthRoundedGraphic>();
+            hitArea.color = Color.clear; hitArea.raycastTarget = true;
+            var icon = Node("Power icon", row, 24, 24).gameObject.AddComponent<AuthPowerGraphic>();
+            icon.color = Hex("A9B9D1"); icon.raycastTarget = false;
+            var label = Label("Label", row, "앱 종료", 22, 26, Hex("A9B9D1"), false, 78);
+            var button = row.gameObject.AddComponent<Button>(); button.targetGraphic = label;
             return button;
         }
         private static void Header(Transform parent)

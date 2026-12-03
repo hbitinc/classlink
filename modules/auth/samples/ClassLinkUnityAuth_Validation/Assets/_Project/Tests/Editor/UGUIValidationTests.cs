@@ -45,6 +45,15 @@ public sealed class UGUIValidationTests
             Assert.That(AssetDatabase.GetAssetPath(text.font), Does.StartWith(AuthUIAuthoring.Root + "/Fonts/NotoSansKR"));
         }
         Assert.That(prefab.transform.Find("Entry/Code input").childCount, Is.EqualTo(6));
+        var power = prefab.GetComponentInChildren<AuthPowerGraphic>(true);
+        Assert.That(power, Is.Not.Null);
+        Assert.That(power.rectTransform.sizeDelta, Is.EqualTo(new Vector2(24,24)));
+        Assert.That(power.raycastTarget, Is.False, "The decorative icon must not intercept the exit button.");
+        Assert.That(power.transform.parent.GetComponent<Button>(), Is.Not.Null);
+        Assert.That(power.transform.parent.GetComponent<AuthRoundedGraphic>().raycastTarget, Is.True);
+        var entry = prefab.transform.Find("Entry");
+        Assert.That(entry.Find("Authentication error").GetSiblingIndex(), Is.GreaterThan(entry.Find("Code input").GetSiblingIndex()));
+        Assert.That(entry.Find("Authentication error").GetSiblingIndex(), Is.LessThan(entry.Find("Numeric keypad").GetSiblingIndex()));
         foreach (var shape in prefab.GetComponentsInChildren<AuthRoundedGraphic>(true))
             Assert.That(shape.GetComponent<CanvasRenderer>(), Is.Not.Null);
     }
@@ -117,10 +126,15 @@ public sealed class UGUIValidationTests
         store.Record = new AuthLocalRecord("123456",platform.DeviceId,new AuthGrant(now.AddDays(-10),now.AddDays(10),1));
         setup = controller.ConfigureForValidation(new ExpiredBackend(),store,platform); Assert.That(setup.IsCompleted, Is.True);
         Assert.That(ui.Screen, Is.EqualTo(AuthScreen.SubscriptionExpired)); Assert.That(Button("새 인증코드 입력"), Is.Not.Null);
+        Assert.That(ui.transform.Find("Status/Status panel/Body").GetComponent<Text>().text, Is.EqualTo("콘텐츠 사용기간이 종료되었습니다."));
         ui.ActivateStatusAction(); Assert.That(ui.Screen, Is.EqualTo(AuthScreen.Entry)); Assert.That(ui.Code, Is.Empty);
         store.Record = new AuthLocalRecord("123456",platform.DeviceId,new AuthGrant(now.AddDays(-10),now.AddDays(10),1));
         setup = controller.ConfigureForValidation(new UnconfiguredAuthBackend(),store,platform); Assert.That(setup.IsCompleted, Is.True);
         Assert.That(ui.Screen, Is.EqualTo(AuthScreen.Help)); Assert.That(Button("종료하기"), Is.Not.Null);
+        Assert.That(ui.transform.Find("Status/Status panel/Body").GetComponent<Text>().text, Is.EqualTo("클래스링크에 문의해주시기 바랍니다."));
+        var contact = ui.transform.Find("Status/Status panel/Detail").GetComponent<Text>();
+        Assert.That(contact.text, Is.EqualTo("Mail. class_link@naver.com / Tel. 010-8076-4199"));
+        Assert.That(contact.gameObject.activeInHierarchy, Is.True);
         ui.ActivateStatusAction(); Assert.That(ui.Screen, Is.EqualTo(AuthScreen.ExitConfirmation));
         ui.ActivateStatusAction(); Assert.That(platform.QuitCount, Is.EqualTo(2));
         yield return new ExitPlayMode();
