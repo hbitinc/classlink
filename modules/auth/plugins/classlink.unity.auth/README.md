@@ -6,6 +6,10 @@ Scenes/Prefabs/Input/Images/Fonts/Materials에 둡니다. 기존 에셋·스크�
 
 ## 설치와 시작 씬
 
+Quest에서 사용하려면 먼저 프로젝트에 **OpenXR 또는 Oculus XR Plugin**을 설치·설정해야 합니다.
+Edit > Project Settings > XR Plug-in Management의 Android에서 사용하는 XR 플러그인을 활성화하고
+**Initialize XR on Startup**을 켭니다. Auth SDK는 XR 플러그인을 자동 설치하거나 초기화하지 않습니다.
+
 Unity의 Window > Package Management > Package Manager를 열고,
 추가 메뉴에서 **Install package from git URL**을 선택해 다음 주소를 입력합니다.
 
