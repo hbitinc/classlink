@@ -15,7 +15,7 @@ namespace ClassLink.Unity.Auth
         private bool busy;
         private bool disposed;
         private bool authorized;
-        private bool knownRevoked;
+        private bool knownExpired;
         private AuthLocalRecord record;
         public AuthPresentation Current { get; private set; } = new AuthPresentation(AuthState.Initializing, AuthScreen.Hidden);
         public bool CanContinue => !disposed && authorized && Current.State == AuthState.Authenticated;
@@ -40,13 +40,13 @@ namespace ClassLink.Unity.Auth
             {
                 if (response.Status == AuthStatus.Valid)
                 {
-                    knownRevoked = false; authorized = true;
+                    knownExpired = false; authorized = true;
                     Publish(new AuthPresentation(AuthState.Authenticated, AuthScreen.Hidden, autoContinue: true));
                 }
                 else
                 {
-                    // A known expiration/suspension must not leave an old usable offline grant behind.
-                    knownRevoked = true; authorized = false; record = null;
+                    // A known expiration must not leave an old usable offline grant behind.
+                    knownExpired = true; authorized = false; record = null;
                     await store.ClearAsync(token); checkpoint();
                     Publish(new AuthPresentation(AuthState.Failed, AuthScreen.SubscriptionExpired, AuthAction.EnterCode));
                 }
@@ -73,7 +73,7 @@ namespace ClassLink.Unity.Auth
                 try { await store.SaveAsync(next, token); }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception) { checkpoint(); EntryError("인증 정보를 저장하지 못했습니다. 다시 시도해 주세요."); return; }
-                checkpoint(); record = next; knownRevoked = false; authorized = true;
+                checkpoint(); record = next; knownExpired = false; authorized = true;
                 Publish(new AuthPresentation(AuthState.Authenticated, AuthScreen.Success, AuthAction.Continue));
             }, false);
         }
@@ -119,7 +119,7 @@ namespace ClassLink.Unity.Auth
         { authorized = false; Publish(new AuthPresentation(AuthState.Failed, AuthScreen.Entry, errorMessage: message)); }
         private void PresentOffline()
         {
-            var result = knownRevoked
+            var result = knownExpired
                 ? new AuthPresentation(AuthState.Failed,AuthScreen.SubscriptionExpired,AuthAction.ConfirmExit)
                 : OfflineAuthPolicy.Evaluate(record, environment.DeviceId, environment.UtcNow);
             authorized = result.State == AuthState.Authenticated;

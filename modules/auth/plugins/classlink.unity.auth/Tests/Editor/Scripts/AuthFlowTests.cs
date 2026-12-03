@@ -76,7 +76,7 @@ namespace ClassLink.Unity.Auth.Editor.Tests
             Assert.That(backend.Request.AuthCode, Is.EqualTo("123456")); Assert.That(backend.Request.DeviceId, Is.EqualTo("device-A"));
             Assert.That(store.Saves, Is.Zero, "GetAuthStatus must not invent refreshed grant dates.");
         }
-        [TestCase(AuthStatus.Expired)] [TestCase(AuthStatus.Suspended)]
+        [TestCase(AuthStatus.Expired)]
         public async Task KnownNegativeStatusClearsOfflineGrantAndAllowsNewCode(AuthStatus status)
         {
             Cache(); backend.Status = AuthStatusResponse.Success(status); await flow.InitializeAsync();
@@ -174,9 +174,9 @@ namespace ClassLink.Unity.Auth.Editor.Tests
             Assert.That(OfflineAuthPolicy.Evaluate(record,"device-A",now).RemainingOfflineDays, Is.EqualTo(1));
             Assert.That(OfflineAuthPolicy.Evaluate(record,"device-A",now.ToUniversalTime()).Screen, Is.EqualTo(AuthScreen.OfflineNotice));
         }
-        [Test] public async Task KnownSuspensionStillBlocksOfflineIfDeletingTheCacheFails()
+        [Test] public async Task KnownExpirationStillBlocksOfflineIfDeletingTheCacheFails()
         {
-            Cache(); store.FailClear = true; backend.Status = AuthStatusResponse.Success(AuthStatus.Suspended);
+            Cache(); store.FailClear = true; backend.Status = AuthStatusResponse.Success(AuthStatus.Expired);
             await flow.InitializeAsync(); Assert.That(flow.CanContinue, Is.False);
             environment.NetworkAvailable = false; await flow.InitializeAsync();
             Assert.That(flow.CanContinue, Is.False); Assert.That(flow.Current.Screen, Is.EqualTo(AuthScreen.SubscriptionExpired));

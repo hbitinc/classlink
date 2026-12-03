@@ -15,6 +15,8 @@ namespace ClassLink.Unity.Auth
         private const string Key = "3bc57884-bb4d-46c5-90b5-d211fabaf94e";
 #if CLASSLINK_AUTH_VALIDATION_DEMO && DEVELOPMENT_BUILD
         private const string BuildScope = "validation-demo";
+#elif BACKEND_DEV
+        private const string BuildScope = "development";
 #else
         private const string BuildScope = "production";
 #endif

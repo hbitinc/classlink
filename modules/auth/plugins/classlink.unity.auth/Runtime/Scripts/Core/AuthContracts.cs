@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 namespace ClassLink.Unity.Auth
 {
     public enum AuthState { Idle, Initializing, Authenticating, Authenticated, Failed, Cancelled }
-    public enum AuthStatus { Unknown, Valid, Expired, Suspended }
+    public enum AuthStatus { Unknown, Valid, Expired }
     public enum AuthErrorKind { None, Rejected, Unavailable, Unconfigured, Other }
     public enum AuthScreen { Hidden, Entry, Checking, Success, OfflineNotice, OfflineExpired, SubscriptionExpired, Help, ExitConfirmation }
     public enum AuthAction { None, Continue, EnterCode, ConfirmExit, Quit }
@@ -47,7 +47,7 @@ namespace ClassLink.Unity.Auth
     {
         public AuthStatus Status { get; }
         public AuthError Error { get; }
-        public bool Succeeded => Error == null && (Status == AuthStatus.Valid || Status == AuthStatus.Expired || Status == AuthStatus.Suspended);
+        public bool Succeeded => Error == null && (Status == AuthStatus.Valid || Status == AuthStatus.Expired);
         private AuthStatusResponse(AuthStatus status, AuthError error) { Status = status; Error = error; }
         public static AuthStatusResponse Success(AuthStatus status) => new AuthStatusResponse(status, null);
         public static AuthStatusResponse Failure(AuthError error) => new AuthStatusResponse(AuthStatus.Unknown,

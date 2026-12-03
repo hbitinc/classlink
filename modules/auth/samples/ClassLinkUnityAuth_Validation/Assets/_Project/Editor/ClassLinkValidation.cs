@@ -35,6 +35,7 @@ public static class ClassLinkValidation
         if (action == "ui") { AuthUIAuthoring.Build(); Run(); }
         else if (action == "capture-ui") AuthUIAuthoring.CaptureAllScreens();
         else if (action == "packages") UnityEditor.PackageManager.Client.Resolve();
+        else if (action == "backend-dev") ConfigureDevelopmentBackend();
         else if (action == "android") BuildAndroid();
         else if (action == "xr-setup") ClassLinkXRValidation.ValidateBoth();
         else if (action == "xr-openxr") ClassLinkXRValidation.Configure(ClassLinkXRValidation.Provider.OpenXR);
@@ -47,10 +48,23 @@ public static class ClassLinkValidation
     }
 
     public static void Run() => RunFiltered(null);
+    private static void ConfigureDevelopmentBackend()
+    {
+        foreach (var target in new[] { UnityEditor.Build.NamedBuildTarget.Android, UnityEditor.Build.NamedBuildTarget.Standalone })
+        {
+            var defines = PlayerSettings.GetScriptingDefineSymbols(target);
+            if (!Array.Exists(defines.Split(';'), value => value == "BACKEND_DEV"))
+                PlayerSettings.SetScriptingDefineSymbols(target, string.IsNullOrEmpty(defines) ? "BACKEND_DEV" : defines + ";BACKEND_DEV");
+        }
+        File.WriteAllText(Request,"test:ClassLink.Unity.Auth.Editor.Tests.AuthBackendLiveTests.DevelopmentServer");
+        AssetDatabase.Refresh();
+    }
     private static void RunFiltered(string testName)
     {
         try
         {
+            SessionState.SetBool("ClassLink.Validation.LiveBackendProbe",
+                testName == "ClassLink.Unity.Auth.Editor.Tests.AuthBackendLiveTests.DevelopmentServer");
             // Dedicated sample fixture; restore its baseline before tests that deliberately remove index 1.
             EditorBuildSettings.globalScenes = new[] { new EditorBuildSettingsScene("Assets/_Project/Scenes/main.unity", true) };
             AuthSetup.Repair();

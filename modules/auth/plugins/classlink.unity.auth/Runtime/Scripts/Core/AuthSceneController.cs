@@ -28,8 +28,8 @@ namespace ClassLink.Unity.Auth
             started = true;
             if (!BindUI()) return;
             environment = new UnityAuthEnvironment();
-            ReplaceFlow(backend != null ? backend : new UnconfiguredAuthBackend(),
-                new EncryptedAuthStore(Path.Combine(Application.persistentDataPath, "ClassLink", "auth.cache"), environment.DeviceId, Application.identifier), environment);
+            ReplaceFlow(backend != null ? backend : new ClassLinkAuthBackend(),
+                new EncryptedAuthStore(Path.Combine(Application.persistentDataPath, "ClassLink", ClassLinkAuthBackend.CacheFileName), environment.DeviceId, Application.identifier), environment);
             if (CheckStartScene()) await flow.InitializeAsync();
         }
 

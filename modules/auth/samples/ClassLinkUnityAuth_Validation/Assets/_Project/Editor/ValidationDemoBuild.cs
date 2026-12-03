@@ -45,7 +45,7 @@ public sealed class ValidationDemoBuild : IProcessSceneWithReport
             return;
         }
         if (entry == null || canvas == null) throw new InvalidOperationException("AuthScene demo build resources are missing.");
-        // Modify only the build scene copy. The SDK scene and normal APK keep their unconfigured backend.
+        // Modify only the build scene copy. Normal builds use the SDK's actual ClassLink backend.
         var serialized = new SerializedObject(entry);
         var backend = AssetDatabase.LoadAssetAtPath<ValidationDemoBackend>(BackendPath);
         if (backend == null) throw new BuildFailedException("Create the validation demo backend before building.");

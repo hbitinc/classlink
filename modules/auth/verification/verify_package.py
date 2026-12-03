@@ -23,6 +23,7 @@ for path in root.rglob('*'):
 package = json.loads((root / 'package.json').read_text())
 assert package['name'] == 'classlink.unity.auth' and package['unity'] == '6000.3'
 assert package['dependencies']['com.unity.modules.jsonserialize'] == '1.0.0', 'Declare the runtime JSON module'
+assert package['dependencies']['com.unity.modules.unitywebrequest'] == '1.0.0', 'Declare the runtime web request module'
 runtime = json.loads((root / 'Runtime/Scripts/ClassLink.Unity.Auth.asmdef').read_text())
 editor = json.loads((root / 'Editor/Scripts/ClassLink.Unity.Auth.Editor.asmdef').read_text())
 assert runtime['name'] == 'ClassLink.Unity.Auth'
@@ -50,7 +51,7 @@ for resource in ('Images/ClassLinkMark.png', 'Fonts/NotoSansKR-Regular.otf', 'Fo
 assert guid_of(scripts / 'AuthXRPointerRig.cs') in scene_text, 'Scene pointer rig is missing'
 assert guid_of(ui / 'Input/AuthUI.inputactions') in scene_text, 'Scene input actions are missing'
 assert guid_of(ui / 'Materials/XRPointer.mat') in scene_text, 'Scene pointer material is missing'
-assert 'backend: {fileID: 0}' in scene_text, 'SDK default backend must stay unconfigured'
+assert 'backend: {fileID: 0}' in scene_text, 'Use the built-in backend without a provider asset'
 assert (ui / 'Images/ClassLinkMark.png').read_bytes().startswith(b'\x89PNG\r\n\x1a\n'), 'Fetch the LFS PNG'
 for font in ('NotoSansKR-Regular.otf', 'NotoSansKR-Bold.otf'):
     assert (ui / 'Fonts' / font).read_bytes().startswith(b'OTTO'), 'Fetch the LFS fonts'

@@ -7,7 +7,7 @@ Scenes/Prefabs/Input/Images/Fonts/Materials에 둡니다. 기존 에셋·스크�
 ## 설치와 시작 씬
 
 Unity Package Manager의 Install package from disk에서 package.json을 선택합니다.
-Input System 1.20.0, UGUI 2.0.0, Unity XR/JSON 직렬화 모듈을 사용합니다.
+Input System 1.20.0, UGUI 2.0.0, Unity XR/JSON 직렬화/UnityWebRequest 모듈을 사용합니다.
 프로젝트의 Active Input Handling이 Input System을 지원해야 합니다.
 
 SDK가 **활성 AuthScene을 빌드 0번**으로 자동 등록하고 이동·삭제·비활성화·중복을 복원합니다.
@@ -34,7 +34,7 @@ SDK 전용 메뉴, Project Settings 페이지, AuthSettings, UI 프리팹 선택
 | 상황 | 화면·동작 |
 | --- | --- |
 | 온라인, 저장된 코드/현재 Device ID 있음, GetAuthStatus 유효 | 패널을 표시하지 않고 1번 씬 자동 로드 |
-| 온라인, GetAuthStatus 만료/정지 | 사용기간 만료 → 새 인증코드 입력 |
+| 온라인, GetAuthStatus 만료 | 사용기간 만료 → 새 인증코드 입력 |
 | 온라인, GetAuthStatus 기타 오류 | 인증코드 안내 → 종료하기 → 종료 확인 |
 | 온라인, 로컬 정보 없음/잘못된 코드/다른 Device ID | 콘텐츠 사용 인증 |
 | 오프라인, 유효한 저장 정보 및 오프라인 종료 전 | 오프라인 사용 안내/남은 일수 → 콘텐츠 시작 버튼 |
@@ -51,7 +51,7 @@ SDK 전용 메뉴, Project Settings 페이지, AuthSettings, UI 프리팹 선택
 6자리 숫자를 입력하고 인증하기를 누르면 SetAuth를 호출합니다.
 성공 결과를 암호화 저장한 뒤 **인증이 완료되었습니다!**를 표시하고 콘텐츠 시작하기 버튼을 기다립니다.
 저장 실패·미완성/잘못된 응답·예외는 성공으로 처리하지 않습니다.
-SetAuth 실패는 입력 코드와 화면을 유지하고 키패드와 인증 버튼 사이 검은 배경/빨간 한 줄 라벨로 2초간 표시합니다.
+SetAuth 실패는 입력 코드와 화면을 유지하고 입력 칸과 키패드 사이 검은 배경/빨간 한 줄 라벨로 2초간 표시합니다.
 재시도 중 중복 요청을 막고 취소/씬 제거 뒤 도착한 응답은 저장이나 씬 전환에 사용하지 않습니다.
 
 입력 화면의 인증코드 도움말 링크는 제거했고 앱 종료를 중앙에 배치합니다.
@@ -59,22 +59,39 @@ SetAuth 실패는 입력 코드와 화면을 유지하고 키패드와 인증 �
 만료/갱신 화면은 온라인 재입력과 오프라인 종료 전용 동작에 맞춰 문구를 바꿉니다.
 확인은 Application.Quit을 호출합니다. Unity Editor에서 Application.Quit은 Play를 종료하지 않습니다.
 
-온라인에서 만료/정지를 확인하면 저장된 권한을 제거합니다. 파일 제거 실패도 현재 세션의 오프라인 재사용을 막습니다.
-오프라인에서는 서버에서 새로 정지한 상태를 알 수 없습니다.
+온라인에서 만료를 확인하면 저장된 권한을 제거합니다. 파일 제거 실패도 현재 세션의 오프라인 재사용을 막습니다.
+현재 API는 인증 정지 상태를 제공하지 않으므로 정지 판별은 구현하지 않습니다. FAILED=2는 일반 실패입니다.
 
 ## 서버 API 연결 (SDK 담당자)
 
-**실제 URL/HTTP 메서드/헤더/JSON 필드명/서버 날짜 형식은 미정이며 HTTP 어댑터는 포함하지 않습니다.**
-미설정 백엔드는 backend_not_configured로 실패합니다. 연결 없이 성공하지 않습니다.
-AuthBackendProvider 파생 ScriptableObject를 Assets에 만들고 SDK 담당자가 AuthSceneController의 내부 참조에 연결합니다.
-설정 UI를 일반 사용자에게 노출하지 않습니다.
+기본 백엔드는 ClassLinkAuthBackend입니다. 별도 설정 에셋이나 연결 작업 없이 AuthScene에서 사용합니다.
+Scripting Define Symbols에 **BACKEND_DEV**가 있으면 `https://dev-api.metaclasslink.kr:8190`,
+없으면 `https://api.metaclasslink.kr:8190`에 접속합니다. Editor 여부나 Development Build 여부로 서버를 바꾸지 않습니다.
+Define은 빌드 대상별로 적용합니다. SDK가 개발사 프로젝트의 Define을 임의로 추가하지 않습니다.
+
+UnityWebRequest의 POST와 `Content-Type: application/json`을 사용합니다.
+요청은 `{"class_code":"6자리 인증코드","device_code":"Unity Device ID"}`이며 두 API의 본문은 같습니다.
+
+| 메서드 | 서버 주소 뒤 경로 | 응답 처리 |
+| --- | --- | --- |
+| GetAuthStatusAsync | `/teb/cert/app/GetAuthStatus` | return_code=200이고 data.result_code=1이면 Valid, 5이면 Expired |
+| SetAuthAsync | `/teb/cert/app/GetAppAuth` | return_code=200이고 data.result_code=1, 유효한 기간/허용일 수가 있어야 완료 |
+
+SetAuth의 FAILED=2, USING=3, EXPIRED=5는 인증 성공으로 변환하지 않습니다.
+result_message를 사용자 오류 안내로 전달하며 없으면 SDK의 일반 오류 문구를 사용합니다.
+문서에 없는 결과 코드·누락된 데이터·잘못된 JSON은 인증을 허용하지 않습니다.
+요청 제한 시간은 15초이며 취소 시 Unity 메인 스레드에서 요청을 중단합니다.
+플랫폼의 HTTPS 인증서 검증을 사용하며 인증서 검증을 끄거나 다른 주소로 redirect하지 않습니다.
+
+다른 서버 어댑터가 필요하면 IAuthBackend 또는 AuthBackendProvider를 구현하고 SDK 담당자가 내부 연결을 교체합니다.
+UnconfiguredAuthBackend는 명시적으로 선택한 빈 구현/테스트용이며 기본 운영 백엔드가 아닙니다.
 
 ```csharp
 Task<AuthStatusResponse> GetAuthStatusAsync(AuthRequest request, CancellationToken cancellationToken);
 Task<SetAuthResponse> SetAuthAsync(AuthRequest request, CancellationToken cancellationToken);
 ```
 
-AuthRequest는 AuthCode와 DeviceId를 전달합니다. GetAuthStatus 응답은 Valid/Expired/Suspended로 변환합니다.
+AuthRequest는 AuthCode와 DeviceId를 전달합니다. GetAuthStatus 응답은 Valid/Expired로 변환합니다.
 SetAuth 성공 응답은 완료 여부와 AuthGrant의 AuthenticatedAt, ExpiresAt,
 OfflineCompletionAllowanceDays(오프라인 인증 완료 허용일 수)를 제공합니다.
 
@@ -85,7 +102,11 @@ SetAuthResponse.Failure(new AuthError(AuthErrorKind.Rejected, "invalid_code", "�
 ```
 
 날짜는 **오프셋이 명시된 DateTimeOffset**으로 전달하며 내부/로컬 저장은 UTC를 사용합니다.
-서버 날짜 형식과 시간대, 날짜만 주는 경우의 하루 종료 시각·포함 여부는 서버 계약 확정 후 어댑터에서 매핑해야 합니다.
+실제 서버가 반환한 날짜 형식은 `yyyy-MM-dd`입니다. 시간대 정보가 없는 달력 날짜이므로
+SDK는 한국시간(UTC+09:00) 00:00을 경계로 정규화합니다. 종료일 당일을 임의로 추가하지 않습니다.
+이는 서버가 응답한 시간대가 아니라 기존 ‘종료일 − 허용일 수’ 규칙을 유지하는 SDK 날짜 정책입니다.
+예를 들어 종료일 12월 31일, 허용일 수 1일이면 한국시간 12월 30일 00:00부터 오프라인 사용이 제한됩니다.
+명시적 Z/오프셋이 있는 ISO 8601 날짜·시간도 지원하며, 다른 시간대 없는 시각 문자열은 거부합니다.
 API에서 인증 완료일이라고 잘못 표기했던 로컬 항목은 별도 완료일이 아닌 **인증 종료일**을 뜻합니다.
 GetAuthStatus는 기간을 응답하지 않으므로 로컬 기간을 임의로 갱신하지 않습니다. 기간 저장은 SetAuth 성공 때만 합니다.
 
@@ -98,7 +119,8 @@ DisplayMessage에는 사용자에게 보여도 되는 한 줄 문구만 넣습�
 
 ## 로컬 저장
 
-`Application.persistentDataPath/ClassLink/auth.cache`에 코드, Device ID, 인증일, 인증 종료일,
+라이브는 `Application.persistentDataPath/ClassLink/auth.cache`, BACKEND_DEV는 같은 폴더의
+`auth-development.cache`에 코드, Device ID, 인증일, 인증 종료일,
 오프라인 인증 완료 허용일 수와 스키마 버전을 저장합니다. 프로젝트 Assets나 PlayerPrefs에 평문으로 저장하지 않습니다.
 UnityAuthEnvironment의 기본 Device ID는 SystemInfo.deviceUniqueIdentifier이며 사용할 수 없으면 인증을 차단합니다.
 임의의 기기 번호를 만들어 서버에 보내지 않습니다.
@@ -107,7 +129,7 @@ UnityAuthEnvironment의 기본 Device ID는 SystemInfo.deviceUniqueIdentifier이
 Android 값은 ANDROID_ID 기반이며 서명 키/사용자·기기 환경에 영향을 받습니다. 하드웨어 시리얼 번호로 간주하지 마세요.
 실제 서비스가 별도 Device ID 규격을 요구하면 IAuthEnvironment 어댑터로 연결합니다. Device ID는 세션 동안 안정적으로 유지해야 합니다.
 
-- 코드 내 GUID 키 + Device ID/앱 ID/일반·Demo 빌드 구분/무작위 salt로 PBKDF2-SHA256 키를 유도합니다.
+- 코드 내 GUID 키 + Device ID/앱 ID/개발·라이브·Demo 구분/무작위 salt로 PBKDF2-SHA256 키를 유도합니다.
 - 무작위 IV의 AES-256-CBC로 암호화하고 별도 HMAC-SHA256 키로 헤더·암호문 전체를 검증합니다.
 - MAC 확인 뒤에만 복호화합니다. [Microsoft 권고](https://learn.microsoft.com/en-us/dotnet/standard/security/vulnerabilities-cbc-mode)를 따릅니다.
 - 같은 디렉터리의 임시 파일을 flush한 뒤 교체합니다. 취소/손상/다른 기기·앱은 기존 권한으로 인정하지 않습니다.
@@ -153,12 +175,12 @@ IAuthUI는 Present와 PrimaryRequested/ExitRequested를 사용하며 별도 IAut
 성공 즉시 자동 전환하던 기존 동작은 신규 인증에 적용하지 않습니다.
 AuthSettings나 초기화 완료 플래그는 다시 도입하지 않았습니다. 런타임 인증 캐시는 설정 에셋이 아닙니다.
 
-Validation Development Demo의 서버 대역만 성공을 반환하며 일반 SDK/일반 APK는 미설정 상태에서 실패합니다.
+Validation Development Demo는 서버 대역을 사용하며 일반 SDK/일반 APK는 실제 ClassLink 서버의 성공 응답이 있어야 인증됩니다.
 Demo 예시 기간은 30일, 오프라인 인증 완료 허용일 수는 7일이므로 인증 직후 오프라인 잔여 기간은 약 23일입니다.
 새 Demo 설치에서 인터넷 연결도 캐시도 없으면 실제 정책대로 안내 후 종료합니다.
 일반 APK는 Demo 코드/주입 UI/저장 영역을 사용하지 않습니다.
 
 인증은 앱 진입과 시작 버튼 시점에 검사합니다. 콘텐츠 실행 중 주기 검사나 강제 종료는 구현하지 않습니다.
-실제 서버 어댑터, Quest 실기의 양안/추적/조작, 모든 외부 XR 플러그인 조합은 별도 검증이 필요합니다.
+Quest 실기의 양안/추적/조작, 모든 외부 XR 플러그인 조합은 별도 검증이 필요합니다.
 정적 생성자/RuntimeInitializeOnLoadMethod/preloaded asset 등의 **전역 초기화는 인증 전에 실행될 수 있습니다.**
 개발사 코드의 임의 씬 로드까지 가로채지 않으며 서버의 콘텐츠 권한 검증을 별도로 구현해야 합니다.

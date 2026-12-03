@@ -3,6 +3,7 @@
 2026-12-02 / Unity 6000.3.23f1 / SDK 0.2.0.
 
 2026-12-03 UI 수정안의 화면별 비교·반영·검증 및 테스트 보조 코드의 로그 문제는 [UI_REVISION.md](UI_REVISION.md)에 기록했다.
+실제 서버 어댑터 연결과 최신 제한 사항은 [BACKEND_INTEGRATION.md](BACKEND_INTEGRATION.md)에 기록한다. 아래는 2026-12-02 기준 검토 이력이다.
 
 ## 확정한 정책
 
