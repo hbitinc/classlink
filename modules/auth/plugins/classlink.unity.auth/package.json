@@ -5,7 +5,7 @@
   "description": "Online and encrypted offline authentication entry flow for Quest applications.",
   "unity": "6000.3",
   "author": {
-    "name": "WITHUGAMES"
+    "name": "HBIT"
   },
   "dependencies": {
     "com.unity.ugui": "2.0.0",
