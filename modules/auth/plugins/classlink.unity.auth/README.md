@@ -1,6 +1,6 @@
 # ClassLink Unity Auth
 
-Unity 6.3 (6000.3) UPM 패키지 `classlink.unity.auth` 버전 **1.1.1**. Runtime 어셈블리는 `ClassLink.Unity.Auth`이며
+Unity 6.3 (6000.3) UPM 패키지 `classlink.unity.auth` 버전 **1.1.2**. Runtime 어셈블리는 `ClassLink.Unity.Auth`이며
 UGUI/Editor/Test 어셈블리를 분리합니다. 코드는 Scripts, 리소스는 Runtime/Data의
 Scenes/Prefabs/Input/Images/Fonts/Materials에 둡니다. 기존 에셋·스크립트 GUID를 유지합니다.
 
@@ -9,6 +9,7 @@ Scenes/Prefabs/Input/Images/Fonts/Materials에 둡니다. 기존 에셋·스크�
 Quest에서 사용하려면 먼저 프로젝트에 **OpenXR 또는 Oculus XR Plugin**을 설치·설정해야 합니다.
 Edit > Project Settings > XR Plug-in Management의 Android에서 사용하는 XR 플러그인을 활성화하고
 **Initialize XR on Startup**을 켭니다. Auth SDK는 XR 플러그인을 자동 설치하거나 초기화하지 않습니다.
+Quest에서 손으로도 인증하려면 아래 [핸드 트래킹 설정](#핸드-트래킹-설정)을 확인하세요.
 
 Unity의 Window > Package Management > Package Manager를 열고,
 추가 메뉴에서 **Install package from git URL**을 선택해 다음 주소를 입력합니다.
@@ -162,18 +163,37 @@ Controller는 UI의 화면 표시가 아니라 AuthFlow의 실제 허가와 동�
 AuthStateManager.State/Presentation/Changed로 상태를 읽습니다.
 
 World Space UGUI(1920×1080, 0.0025 배율)를 최초 HMD 수평 시선 3m 앞에 한 번 배치합니다.
-좌우 컨트롤러로 가리키고 검지 트리거로 클릭합니다. 녹색 레이는 선택 가능, 노란색은 누르는 중입니다.
-OpenXR aim pose를 우선하고 일반 Oculus device pose로 fallback합니다.
-추적 손실에는 입력을 해제하고 추적 복귀 시 다시 연결합니다.
+컨트롤러는 검지 트리거로, 손은 레이로 가리킨 뒤 엄지와 검지를 맞대고 떼어 클릭합니다.
+녹색 레이는 선택 가능, 노란색은 누르는 중입니다. 손은 레이와 커서만 표시합니다.
+좌우를 독립적으로 선택하며 같은 쪽에 둘 다 추적되면 컨트롤러를 우선합니다.
+컨트롤러는 조준 자세가 없으면 기기 자세를 사용합니다. 손은 유효한 조준 입력이 필요합니다.
+추적 손실 시 진행 중인 클릭을 취소합니다. 장치 전환, 추적 복귀 또는 Auth 포인터가 있는 씬에
+진입할 때 이미 누른 트리거나 핀치는 놓고 새로 눌러야 합니다.
 각 씬의 입력 액션을 복제하고 실제 UI hit를 시각화합니다. 마우스 입력이 정지한 XR 포인터를 지우지 않게 합니다.
-컨트롤러를 누른 채 전환해도 새 씬의 버튼을 자동 클릭하지 않습니다.
 
 SDK는 XR Interaction Toolkit/Meta SDK 전용 API를 요구하거나 XR을 초기화·중지·재중심하지 않습니다.
 개발사 프로젝트의 Oculus/OpenXR 선택과 자동 XR 시작을 유지합니다.
 카메라/포인터/UI는 인증 씬과 함께 제거되고 개발사 씬의 리그가 기존 XR 런타임을 사용합니다.
+개발사 씬의 조작 방식과 입력 전환 정책은 해당 씬에서 관리합니다.
 [리소스 출처·폰트 라이선스](Runtime/Data/RESOURCES.md)를 포함합니다.
 오른쪽 Figma ‘UI 수정’ 기준으로 클래스링크 문의 문구·연락처와 중앙 종료 버튼의 전원 표시를 적용합니다.
 Disable 예시인 ‘수량 초과’ 화면은 포함하지 않습니다. 문의창은 ‘종료하기’, 종료 확인창은 ‘확인’으로 동작합니다.
+
+### 핸드 트래킹 설정
+
+1. Quest 기기에서 손 추적을 켭니다. Android의 XR Plug-in Management > OpenXR에서 **Meta Quest Support**와
+   **Hand Interaction Profile**을 활성화합니다. 기존 Touch 컨트롤러 프로필은 유지합니다.
+2. 최종 Android Manifest에 `com.oculus.permission.HAND_TRACKING` 권한과
+   `oculus.software.handtracking` 기능 선언이 있는지 확인합니다. 컨트롤러도 허용하려면 기능의
+   `android:required`를 `false`로 둡니다. SDK는 프로젝트 설정이나 Manifest를 변경하지 않습니다.
+3. AuthScene이 시작될 때부터 Input System에 좌우 손의 조준 자세와 핀치가 제공되어야 합니다.
+   개발사 씬에 들어간 뒤에만 생성되는 손 리그는 인증 단계에서 사용할 수 없습니다.
+
+[OpenXR Hand Interaction Profile](https://docs.unity3d.com/Packages/com.unity.xr.openxr@1.16/manual/features/handinteractionprofile.html)의
+조준 자세와 `pinchValue`를 사용하며, 핀치 값이 없는 장치는 `pointerActivateValue`를 사용할 수 있습니다.
+이 경로에는 XR Hands, XRI, Meta SDK가 필요하지 않습니다. 손 관절 렌더링이나 직접 터치는 제공하지 않습니다.
+Oculus XR Plugin 단독 구성에서는 컨트롤러를 지원하며, 손 입력은 호환 입력 장치가 제공될 때만 가능합니다.
+[Quest 손 추적 선언 안내](https://developers.meta.com/vr/documentation/native/android/mobile-hand-tracking/)
 
 ## 검증과 업그레이드
 

@@ -65,19 +65,22 @@ SDK 패키지는 provider를 설치/선택하거나 XR을 초기화·종료·재
 Oculus는 Multiview, OpenXR는 Single Pass Instanced/Multi-view와 Meta Quest Support,
 Oculus Touch/Touch Pro/Touch Plus interaction profile을 사용합니다. Quest 2/Pro/3/3S가 대상입니다.
 Standalone XR은 자동 시작하지 않으며 Quest Link/PC VR은 별도 환경입니다.
-Meta XR All-in-One/OVRInput 전용 통합과 핸드 트래킹은 검증 범위가 아닙니다. XRI는 사용하지 않습니다.
+Android OpenXR에서는 Hand Interaction Profile을 켜고 검증 앱의 Gradle 빌드에만 Quest 손 추적 권한과
+선택 기능을 추가합니다. Oculus XR Plugin은 컨트롤러 회귀 검증용입니다. XRI와 Meta XR SDK는 사용하지 않습니다.
 
 main 씬은 별도 XROrigin, HMD 카메라, 좌우 컨트롤러 프록시/레이/커서와 월드 UI를 갖습니다.
 상태판에는 인증 상태와 카메라/리스너/EventSystem/PointerRig 개수, 남은 인증 컨트롤러 수를 표시합니다.
 main 씬 버튼을 누르면 클릭 횟수가 증가합니다.
-초록 포인터는 선택 가능, 노란색은 누르는 중이며 검지 트리거를 사용합니다.
+초록 포인터는 선택 가능, 노란색은 누르는 중입니다. 컨트롤러는 트리거, 손은 엄지와 검지 핀치로 선택합니다.
+실기에서는 컨트롤러를 내려놓고 양손 각각 숫자 입력, 핀치 도중 추적 손실과 복귀, 컨트롤러 재전환,
+인증 후 main 버튼 1회 클릭을 확인합니다. 같은 쪽에서 두 장치가 동시에 추적되면 컨트롤러가 우선합니다.
 SDK 원본 입력 액션을 바꾸거나 인증 리그를 main으로 옮기지 않습니다.
 
 ## Development Demo APK
 
 APK 이름은 소문자로 `classlink-auth-validation-{xr}-{환경}-v{SDK 버전}.apk` 형식을 사용합니다.
 XR 종류는 `openxr`/`oculus`, 환경은 Android의 BACKEND_DEV 유무에 따라 `dev`/`live`입니다.
-예: `classlink-auth-validation-openxr-live-v1.1.1.apk`.
+예: `classlink-auth-validation-openxr-live-v1.1.2.apk`.
 SDK 버전은 설치된 패키지에서 읽으며 두 XR APK 내부의 앱 버전에도 적용합니다.
 Demo 파일에는 XR 종류 다음에 `-demo`가 추가됩니다. 서버 환경 표기와 관계없이 Demo는 실제 API를 호출하지 않습니다.
 
@@ -96,7 +99,7 @@ SDK 원본 씬의 backend는 비워 둡니다. 일반 APK와 암호화 저장 �
 
 일반 APK의 이름에는 -demo가 없으며 실제 ClassLink 서버의 성공 응답으로 인증합니다.
 BACKEND_DEV가 있으면 개발 서버, 없으면 라이브 서버를 사용합니다. Demo는 실제 API를 호출하지 않습니다.
-현재 기본 설정은 BACKEND_DEV가 없는 라이브 서버용이며 Auth 패키지 버전은 1.1.1입니다.
+현재 기본 설정은 BACKEND_DEV가 없는 라이브 서버용이며 Auth 패키지 버전은 1.1.2입니다.
 라이브 서버 준비 전에도 라이브 검증용 APK를 빌드할 수 있으며, 실제 서버 인증 검증은 준비 후 진행합니다.
 이전 전달 APK는 개발 서버용으로 빌드된 파일이며 이 설정 변경으로 기존 APK가 바뀌지는 않습니다.
 빌드 성공은 Quest 실기에서 양안 표시/HMD/좌우 입력/저장·재실행/오프라인 전환까지 확인했다는 뜻은 아닙니다.

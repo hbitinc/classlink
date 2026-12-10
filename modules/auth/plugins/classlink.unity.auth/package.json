@@ -1,6 +1,6 @@
 {
   "name": "classlink.unity.auth",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "displayName": "ClassLink Auth",
   "description": "Online and encrypted offline authentication entry flow for Quest applications.",
   "unity": "6000.3",

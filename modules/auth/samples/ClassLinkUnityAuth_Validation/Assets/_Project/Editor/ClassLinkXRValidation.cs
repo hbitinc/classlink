@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Xml.Linq;
 using ClassLink.Unity.Auth.Editor;
 using Unity.XR.Oculus;
 using UnityEditor;
+using UnityEditor.Android;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEditor.XR.Management;
@@ -94,6 +96,7 @@ public static class ClassLinkXRValidation
         settings.renderMode = OpenXRSettings.RenderMode.SinglePassInstanced;
         settings.depthSubmissionMode = OpenXRSettings.DepthSubmissionMode.None;
         Enable<OculusTouchControllerProfile>(settings);
+        Enable<HandInteractionProfile>(settings);
         Enable<MetaQuestTouchProControllerProfile>(settings);
         Enable<MetaQuestTouchPlusControllerProfile>(settings);
         var quest = Enable<MetaQuestFeature>(settings);
@@ -152,7 +155,13 @@ public static class ClassLinkXRValidation
             general.Manager.activeLoaders.Count != 1 || general.Manager.activeLoaders[0].GetType() != expected)
             throw new InvalidOperationException("Expected exactly one Android XR loader with initialization on startup: " + provider);
         var issues = new List<OpenXRFeature.ValidationRule>();
-        if (provider == Provider.OpenXR) OpenXRProjectValidation.GetCurrentValidationIssues(issues, BuildTargetGroup.Android);
+        if (provider == Provider.OpenXR)
+        {
+            if (OpenXRSettings.GetSettingsForBuildTargetGroup(BuildTargetGroup.Android)
+                .GetFeature<HandInteractionProfile>()?.enabled != true)
+                throw new InvalidOperationException("Validation requires the Android Hand Interaction Profile.");
+            OpenXRProjectValidation.GetCurrentValidationIssues(issues, BuildTargetGroup.Android);
+        }
         var errors = issues.Where(issue => issue.error).Select(issue => issue.message).ToArray();
         File.WriteAllLines("Logs/ClassLinkXRValidation-" + provider + ".txt",
             new[] { "Loader: " + expected.FullName, "Initialize XR on Startup: true", "Errors: " + errors.Length }
@@ -233,5 +242,30 @@ public static class ClassLinkXRValidation
             AssetDatabase.SaveAssets();
             Configure(Provider.OpenXR);
         }
+    }
+}
+
+// Only the OpenXR validation APK opts into Quest hands. Consumer manifests belong to the host app.
+public sealed class ValidationHandManifest : IPostGenerateGradleAndroidProject
+{
+    public int callbackOrder => 1000;
+
+    public void OnPostGenerateGradleAndroidProject(string path)
+    {
+        var general = XRGeneralSettingsPerBuildTarget.XRGeneralSettingsForBuildTarget(BuildTargetGroup.Android);
+        if (!general.Manager.activeLoaders.Any(loader => loader is OpenXRLoader)) return;
+        var file = Path.Combine(path, "src/main/AndroidManifest.xml");
+        var manifest = XDocument.Load(file);
+        XNamespace android = "http://schemas.android.com/apk/res/android";
+        void Add(string element, string name, bool optional = false)
+        {
+            if (manifest.Root.Elements(element).Any(node => (string)node.Attribute(android + "name") == name)) return;
+            var node = new XElement(element, new XAttribute(android + "name", name));
+            if (optional) node.SetAttributeValue(android + "required", "false");
+            manifest.Root.AddFirst(node);
+        }
+        Add("uses-permission", "com.oculus.permission.HAND_TRACKING");
+        Add("uses-feature", "oculus.software.handtracking", true);
+        manifest.Save(file);
     }
 }

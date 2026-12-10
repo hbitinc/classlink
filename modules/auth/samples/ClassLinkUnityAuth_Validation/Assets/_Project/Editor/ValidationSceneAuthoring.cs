@@ -83,7 +83,7 @@ public static class ValidationSceneAuthoring
             var buttonLabel = Label(buttonObject.transform, font, "main 씬 버튼 클릭 확인", 32, 0, Color.white);
             buttonLabel.rectTransform.sizeDelta = rect.sizeDelta;
             var clicks = Label(canvasObject.transform, font, "main 씬 버튼 클릭: 0회", 28, -215, Color.white);
-            Label(canvasObject.transform, font, "컨트롤러로 가리키고 검지 트리거를 누르세요.\n녹색 포인터: 선택 가능 / 노란색 포인터: 누르는 중", 24, -330, new Color(.7f, .8f, .9f));
+            Label(canvasObject.transform, font, "컨트롤러 트리거 또는 엄지와 검지 핀치로 선택하세요.\n녹색 포인터: 선택 가능 / 노란색 포인터: 누르는 중", 24, -330, new Color(.7f, .8f, .9f));
             var state = canvasObject.AddComponent<ValidationMainRig>();
             var serialized = new SerializedObject(state);
             serialized.FindProperty("status").objectReferenceValue = status;

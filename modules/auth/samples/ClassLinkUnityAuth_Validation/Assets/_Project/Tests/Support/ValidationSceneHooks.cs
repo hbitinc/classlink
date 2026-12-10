@@ -10,16 +10,20 @@ using System.Threading.Tasks;
 // Editor coroutine log expectations are evaluated before EnterPlayMode completes.
 public static class ValidationSceneHooks
 {
+    private static bool RunningTests => SessionState.GetBool("ClassLink.Validation.TestsRunning", false) ||
+        (Application.isBatchMode && System.Array.Exists(System.Environment.GetCommandLineArgs(),
+            arg => string.Equals(arg, "-runTests", System.StringComparison.OrdinalIgnoreCase)));
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void IsolateOrdinaryTestsFromRegisteredDevice()
     {
         SceneManager.sceneLoaded -= PrepareTestScene;
-        if (SessionState.GetBool("ClassLink.Validation.TestsRunning",false))
+        if (RunningTests)
             SceneManager.sceneLoaded += PrepareTestScene;
     }
     private static void PrepareTestScene(Scene scene, LoadSceneMode mode)
     {
-        if (!SessionState.GetBool("ClassLink.Validation.TestsRunning",false) ||
+        if (!RunningTests ||
             SessionState.GetBool("ClassLink.Validation.ExpectMissingEntry",false)) return;
         foreach (var root in scene.GetRootGameObjects())
             if (root.TryGetComponent<AuthSceneController>(out var entry))

@@ -1,6 +1,27 @@
-# Quest APK 전달 — 2026-12-03
+# Quest APK 검증 기록
 
-## SDK 1.1.1 라이브 검증용 APK
+## SDK 1.1.2 손 입력 검증용 APK — 2026-12-10
+
+Unity 6000.3.23f1에서 로컬 변경분을 일반 라이브 설정으로 빌드했다.
+결과물은 `modules/auth/samples/ClassLinkUnityAuth_Validation/Builds/`에 있다.
+
+| XR | APK | 크기 | SHA-256 |
+| --- | --- | --- | --- |
+| OpenXR | classlink-auth-validation-openxr-live-v1.1.2.apk | 48,685,330 bytes | b0afd496a9f4d4d059b26a4f96c5a959316c17bed55188f29184126b0fc53830 |
+| Oculus XR Plugin | classlink-auth-validation-oculus-live-v1.1.2.apk | 52,822,294 bytes | e20a306f4caebc57c1742450f29b3201dde79128d583bc55e69971cfc0a7db32 |
+
+두 APK의 서명, 버전, ARM64/IL2CPP, 각 XR 라이브러리, 두 씬과 라이브 주소를 확인했다.
+OpenXR 검증 앱에 Hand Interaction Profile을 켰으며 최종 Manifest에 손 추적 권한과
+선택 기능(`android:required="false"`)이 있다. Oculus 빌드는 기존 컨트롤러 검증용이다.
+빌드 후 기본 로더를 OpenXR로 복원했다. 배포용 SDK의 패키지 의존성은 그대로다.
+
+버전 표기 변경 전 Unity 테스트 73개 통과, 실패 0개, 개발 서버와 캡처 응답 관련 2개 제외(`Logs/HandsFinal.xml`).
+변경 후 두 APK를 다시 빌드하고 앱 버전과 AuthScene의 두 SDK 표기가 모두 1.1.2인지 확인했다.
+가상 입력으로 좌우 핀치, 트리거 우선순위, 조준/추적 손실, 핀치 유지 중 씬 전환과
+main의 새 클릭을 확인했다. 기존 씬 누락 테스트의 로그 범위 예외는 [이전 기록](UI_REVISION.md)과 같다.
+Quest가 연결되지 않아 실제 손 추적과 기기 전환은 검증하지 않았다. 라이브 인증 요청은 보내지 않았다.
+
+## SDK 1.1.1 라이브 검증용 APK — 2026-12-03
 
 빌드 소스 커밋: `5cca237`. Unity 6000.3.23f1 / IL2CPP / ARM64 / Vulkan.
 BACKEND_DEV 없이 빌드했으며 `https://api.metaclasslink.kr:8190`에 연결한다.

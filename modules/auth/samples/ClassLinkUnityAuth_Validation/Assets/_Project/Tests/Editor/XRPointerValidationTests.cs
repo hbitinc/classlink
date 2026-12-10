@@ -21,6 +21,9 @@ using UnityEngine.UI;
 public sealed class XRPointerValidationTests
 {
     private XRController device;
+    private TrackedDevice hand;
+    private float pinch;
+    private bool handTracked, aimTracked, pinchReady;
     private bool useAim;
     private bool sampleTracked;
     private float sampleTrigger;
@@ -133,13 +136,130 @@ public sealed class XRPointerValidationTests
         yield return new ExitPlayMode();
     }
 
-    private void AddController(bool aim)
+    [UnityTest]
+    public IEnumerator PinchRequiresReleaseAfterTrackingLossAndSharesOnePointerWithController()
+    {
+        yield return new EnterPlayMode();
+        yield return null;
+        var entry = Object.FindFirstObjectByType<AuthSceneController>();
+        Assert.That(entry.ConfigureForValidation(new UnconfiguredAuthBackend(), new ValidationMemoryStore(),
+            new ValidationEnvironment()).IsCompleted, Is.True);
+        var rig = Object.FindFirstObjectByType<AuthXRPointerRig>();
+        var ui = Object.FindFirstObjectByType<AuthUGUIView>();
+        var key = ui.GetComponentsInChildren<Button>(true).Single(button => button.name == "3");
+        Aim(key.transform.position, Vector3.zero);
+        AddController(true);
+        AddHand(false);
+        yield return Frames(5);
+        Assert.That(rig.GetComponentsInChildren<LineRenderer>(true).Count(ray => ray.enabled), Is.EqualTo(1));
+        pinch = 1;
+        yield return Click();
+        Assert.That(ui.Code, Is.EqualTo("3"), "Controller takes precedence over the same hand.");
+        sampleTracked = false;
+        yield return Frames(4);
+        Assert.That(rig.transform.Find("Right Controller").gameObject.activeSelf, Is.False);
+        Assert.That(rig.GetComponent<InputSystemUIInputModule>().GetLastRaycastResult(hand.deviceId).gameObject, Is.Not.Null);
+        yield return Pinch(.91f, 0);
+        Assert.That(ui.Code, Is.EqualTo("3"), "A held pinch cannot transfer to a new pointer.");
+        yield return Pinch(.9f, .71f, .87f, .4f, 0);
+        Assert.That(ui.Code, Is.EqualTo("33"), "A noisy analog pinch must count only once.");
+        yield return Pinch(1);
+        aimTracked = false; // Grip remains tracked while the pointing pose becomes invalid.
+        yield return Frames(3);
+        Assert.That(rig.GetComponentsInChildren<LineRenderer>(true).All(ray => !ray.enabled), Is.True);
+        var fadeEnd = Time.realtimeSinceStartup + key.colors.fadeDuration + .05f;
+        while (Time.realtimeSinceStartup < fadeEnd) yield return null;
+        Assert.That(key.targetGraphic.canvasRenderer.GetColor().b, Is.GreaterThan(.9f));
+        aimTracked = true;
+        yield return Frames(4);
+        yield return Pinch(.95f, 0);
+        pinchReady = false;
+        yield return Frames(3);
+        yield return Pinch(1, 0);
+        Assert.That(ui.Code, Is.EqualTo("33"));
+        pinchReady = true;
+        yield return Frames(4);
+        yield return Pinch(1, 0);
+        Assert.That(ui.Code, Is.EqualTo("333"));
+        handTracked = false;
+        yield return Frames(3);
+        Assert.That(rig.GetComponentsInChildren<LineRenderer>(true).All(ray => !ray.enabled), Is.True);
+        sampleTracked = true;
+        yield return Frames(4);
+        yield return Click();
+        Assert.That(ui.Code, Is.EqualTo("3333"));
+        RestoreBackground();
+        yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
+    public IEnumerator LeftHandAuthenticatesAndHeldPinchCannotClickThroughSceneChange()
+    {
+        yield return new EnterPlayMode();
+        yield return null;
+        var entry = Object.FindFirstObjectByType<AuthSceneController>();
+        Assert.That(entry.ConfigureForValidation(AssetDatabase.LoadAssetAtPath<AuthBackendProvider>(BackendPath),
+            new ValidationMemoryStore(), new ValidationEnvironment()).IsCompleted, Is.True);
+        var ui = Object.FindFirstObjectByType<AuthUGUIView>();
+        StartInput();
+        AddHand(true);
+        Aim(ui.GetComponentsInChildren<Button>(true).Single(button => button.name == "0").transform.position, Vector3.zero);
+        yield return Frames(5);
+        for (var i = 0; i < 6; i++) yield return Pinch(1, 0);
+        Assert.That(ui.Code, Is.EqualTo("000000"));
+        Aim(ui.GetComponentsInChildren<Button>(true).Single(button => button.name == "인증하기").transform.position, Vector3.zero);
+        yield return Frames(3);
+        yield return Pinch(1, 0);
+        Assert.That(ui.Screen, Is.EqualTo(AuthScreen.Success));
+        yield return Pinch(1);
+        ui.ActivateStatusAction(); // Another input initiates the transition while the left hand stays pinched.
+        var deadline = Time.realtimeSinceStartup + 10;
+        while (SceneManager.GetActiveScene().buildIndex != 1 && Time.realtimeSinceStartup < deadline) yield return null;
+        Assert.That(entry == null, Is.True);
+        var main = Object.FindFirstObjectByType<ValidationMainRig>();
+        Assert.That(main, Is.Not.Null);
+        var module = Object.FindFirstObjectByType<InputSystemUIInputModule>();
+        Aim(main.GetComponentInChildren<Button>().transform.position,
+            module.xrTrackingOrigin != null ? module.xrTrackingOrigin.position : Vector3.zero);
+        yield return Frames(4);
+        yield return Pinch(.9f, 0);
+        Assert.That(main.ClickCount, Is.Zero);
+        yield return Pinch(1, 0);
+        Assert.That(main.ClickCount, Is.EqualTo(1));
+        RestoreBackground();
+        yield return new ExitPlayMode();
+    }
+
+    private void StartInput()
     {
         previousBackground = InputSystem.settings.backgroundBehavior;
         previousEditorInput = InputSystem.settings.editorInputBehaviorInPlayMode;
         changedBackground = true;
         InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
         InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+        InputSystem.onBeforeUpdate += FeedSample;
+    }
+
+    private void AddHand(bool left)
+    {
+        InputSystem.RegisterLayout(@"{""name"":""ClassLinkValidationHand"",""extend"":""XRController"",""controls"":[
+            {""name"":""pointer"",""layout"":""Pose""},
+            {""name"":""pointerPosition"",""layout"":""Vector3""},{""name"":""pointerRotation"",""layout"":""Quaternion""},
+            {""name"":""pinchValue"",""layout"":""Axis""},{""name"":""pinchReady"",""layout"":""Button""}]}");
+        hand = (TrackedDevice)InputSystem.AddDevice("ClassLinkValidationHand");
+        InputSystem.SetDeviceUsage(hand, left ? UnityEngine.InputSystem.CommonUsages.LeftHand : UnityEngine.InputSystem.CommonUsages.RightHand);
+        handTracked = aimTracked = pinchReady = true;
+        pinch = 0;
+    }
+
+    private IEnumerator Pinch(params float[] values)
+    {
+        foreach (var value in values) { pinch = value; yield return Frames(3); }
+    }
+
+    private void AddController(bool aim)
+    {
+        StartInput();
         var extras = aim ? ",{\"name\":\"pointerPosition\",\"layout\":\"Vector3\"},{\"name\":\"pointerRotation\",\"layout\":\"Quaternion\"}" : "";
         InputSystem.RegisterLayout("{\"name\":\"ClassLinkValidationController\",\"extend\":\"XRController\",\"controls\":[{\"name\":\"trigger\",\"layout\":\"Axis\"}" + extras + "]}");
         device = (XRController)InputSystem.AddDevice("ClassLinkValidationController");
@@ -147,7 +267,6 @@ public sealed class XRPointerValidationTests
         useAim = aim;
         sampleTracked = true;
         sampleTrigger = 0;
-        InputSystem.onBeforeUpdate += FeedSample;
     }
 
     private void Aim(Vector3 target, Vector3 origin)
@@ -160,7 +279,23 @@ public sealed class XRPointerValidationTests
     // from the EditMode test coroutine (which has a separate Editor input state buffer).
     private void FeedSample()
     {
-        if (device == null || !device.added || InputState.currentUpdateType == InputUpdateType.Editor) return;
+        if (InputState.currentUpdateType == InputUpdateType.Editor) return;
+        if (hand != null && hand.added)
+        {
+            // Tracking and readiness can share a byte. Send an atomic device sample.
+            using (StateEvent.From(hand, out var sample))
+            {
+                hand.isTracked.WriteValueIntoEvent(handTracked ? 1f : 0f, sample);
+                hand.trackingState.WriteValueIntoEvent(handTracked ? 3 : 0, sample);
+                hand.GetChildControl<ButtonControl>("pointer/isTracked").WriteValueIntoEvent(aimTracked ? 1f : 0f, sample);
+                hand.GetChildControl<Vector3Control>("pointerPosition").WriteValueIntoEvent(samplePosition, sample);
+                hand.GetChildControl<QuaternionControl>("pointerRotation").WriteValueIntoEvent(sampleRotation, sample);
+                hand.GetChildControl<ButtonControl>("pinchReady").WriteValueIntoEvent(pinchReady ? 1f : 0f, sample);
+                hand.GetChildControl<AxisControl>("pinchValue").WriteValueIntoEvent(pinch, sample);
+                InputSystem.QueueEvent(sample);
+            }
+        }
+        if (device == null || !device.added) return;
         InputSystem.QueueDeltaStateEvent(device.isTracked, sampleTracked ? (byte)1 : (byte)0);
         InputSystem.QueueDeltaStateEvent(device.trackingState, sampleTracked ? 3 : 0);
         InputSystem.QueueDeltaStateEvent(device.devicePosition, useAim ? new Vector3(-2, -2, -2) : samplePosition);
@@ -231,6 +366,7 @@ public sealed class XRPointerValidationTests
         InputSystem.onBeforeUpdate -= FeedSample;
         RestoreBackground();
         if (device != null && device.added) InputSystem.RemoveDevice(device);
+        if (hand != null && hand.added) InputSystem.RemoveDevice(hand);
         if (Application.isPlaying) yield return new ExitPlayMode();
     }
 }
