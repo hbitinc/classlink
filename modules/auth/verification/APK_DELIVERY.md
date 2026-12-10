@@ -1,5 +1,30 @@
 # Quest APK 검증 기록
 
+## SDK 1.1.3 Oculus 손 입력 검증용 APK — 2026-12-10
+
+Unity 6000.3.23f1에서 일반 라이브 설정으로 빌드했다.
+결과물은 `modules/auth/samples/ClassLinkUnityAuth_Validation/Builds/`에 있으며, 앱 ID가 같아 한 번에 하나만 설치한다.
+
+| XR | APK | 크기 | SHA-256 |
+| --- | --- | --- | --- |
+| Oculus XR Plugin | classlink-auth-validation-oculus-live-v1.1.3.apk | 52,828,034 bytes | ed088200abb971471d2742d0d9a36d23eff799bcc96569586d52c6ec33d6fe5c |
+| OpenXR | classlink-auth-validation-openxr-live-v1.1.3.apk | 48,690,966 bytes | c983a3ac08187e1dfaf881c1001f32748fc9b8202a4db9362c68134dc4839583 |
+
+두 APK에서 서명, ARM64/IL2CPP, 앱과 AuthScene의 버전, 라이브 서버 주소, 손 추적 권한과 선택 기능을 확인했다.
+Oculus 빌드의 OVRPlugin에서 `ovrp_GetHandState`와 `ovrp_GetConnectedControllers` 함수가 공개되어 있음을 확인했다.
+두 플러그인이 설치된 검증 프로젝트에서 빌드한 두 앱 모두 어댑터 등록 코드를 포함하지만, 네이티브 손 입력은
+Oculus 입력 서브시스템이 실행 중일 때만 호출한다. OpenXR APK에는 OVRPlugin 라이브러리가 없다.
+빌드 후 검증 프로젝트의 활성 로더는 OpenXR로 복원했다.
+
+Unity 테스트 75개 통과, 실패 0개, 서버 관련 2개 제외(`Logs/Hands113Final.xml`).
+가상 Oculus 손 상태로 좌우 핀치, 시스템 제스처 취소, 컨트롤러 복귀, 장치 해제를 확인했다.
+네이티브 함수 누락 시 어댑터가 중지되는 테스트도 통과했다. 기존 씬 누락 테스트의 로그 범위 예외는
+[이전 기록](UI_REVISION.md)과 같다. 별도 Unity 프로젝트에서는 제조사 XR 패키지와 OpenXR 없이
+Auth가 컴파일되고 Oculus 어셈블리가 제외됨을 확인했다.
+
+2026-12-10 사용자 실기 확인 결과, Oculus 1.1.3에서 AuthScene의 손 입력이 정상 동작했다.
+이 확인은 인증 화면의 손 입력에 한정한다. 라이브 서버 인증과 전체 오프라인 시나리오는 별도 검증 대상이다.
+
 ## SDK 1.1.2 손 입력 검증용 APK — 2026-12-10
 
 Unity 6000.3.23f1에서 로컬 변경분을 일반 라이브 설정으로 빌드했다.

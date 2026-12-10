@@ -6214,7 +6214,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 1
     m_VerticalOverflow: 1
     m_LineSpacing: 1
-  m_Text: SDK v1.1.2
+  m_Text: SDK v1.1.3
 --- !u!1 &7500634241723996025
 GameObject:
   m_ObjectHideFlags: 0
@@ -6499,7 +6499,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 1
     m_VerticalOverflow: 1
     m_LineSpacing: 1
-  m_Text: SDK v1.1.2
+  m_Text: SDK v1.1.3
 --- !u!1 &7829354904600102253
 GameObject:
   m_ObjectHideFlags: 0

@@ -11,10 +11,10 @@ namespace ClassLink.Unity.Auth.UGUI
 
         private void LateUpdate()
         {
-            if (placed || !XRSettings.isDeviceActive) return;
+            if (placed) return;
             var camera = GetComponent<Canvas>().worldCamera;
             var head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
-            if (camera == null || !head.TryGetFeatureValue(CommonUsages.isTracked, out var tracked) || !tracked) return;
+            if (camera == null || !head.isValid || !head.TryGetFeatureValue(CommonUsages.isTracked, out var tracked) || !tracked) return;
             var forward = Vector3.ProjectOnPlane(camera.transform.forward, Vector3.up);
             if (forward.sqrMagnitude < .001f) return;
             forward.Normalize();

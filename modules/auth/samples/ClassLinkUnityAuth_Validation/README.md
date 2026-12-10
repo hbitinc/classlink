@@ -14,10 +14,10 @@ SDK 사용자용 ClassLink 메뉴/설정 페이지/시작 씬 설정 에셋은 �
 - 오프라인 안내에서 콘텐츠 시작을 누를 때 시간 경계를 다시 검사.
 - AuthScene의 카메라/입력/UI 제거 후 main의 독립 리그에서 버튼 조작.
 
-SDK 실제 HTTP 어댑터는 URL/통신 규격/날짜 형식·시간대 확정 후 연결해야 합니다.
-기본 미설정 백엔드는 실패합니다. 가상 장치와 메모리 저장소는 Editor 테스트에만 주입합니다.
+일반 APK는 ClassLink HTTP 백엔드를 사용합니다. Editor 테스트는 가상 입력과 메모리 저장소로
+인증 흐름을 검증하며, 서버 연동 테스트는 별도로 실행합니다.
 실제 암호화 파일의 왕복/변조/다른 기기·앱/취소/교체도 별도 테스트합니다.
-테스트 결과와 빌드 검사 범위는 ../../verification/REVIEW.md를 참고하세요.
+버전별 빌드 검사와 실기 확인 범위는 [Quest APK 검증 기록](../../verification/APK_DELIVERY.md)을 참고하세요.
 
 ## 실행과 자동화
 
@@ -65,8 +65,9 @@ SDK 패키지는 provider를 설치/선택하거나 XR을 초기화·종료·재
 Oculus는 Multiview, OpenXR는 Single Pass Instanced/Multi-view와 Meta Quest Support,
 Oculus Touch/Touch Pro/Touch Plus interaction profile을 사용합니다. Quest 2/Pro/3/3S가 대상입니다.
 Standalone XR은 자동 시작하지 않으며 Quest Link/PC VR은 별도 환경입니다.
-Android OpenXR에서는 Hand Interaction Profile을 켜고 검증 앱의 Gradle 빌드에만 Quest 손 추적 권한과
-선택 기능을 추가합니다. Oculus XR Plugin은 컨트롤러 회귀 검증용입니다. XRI와 Meta XR SDK는 사용하지 않습니다.
+두 Android 검증 앱의 Gradle 빌드에 Quest 손 추적 권한과 선택 기능을 추가합니다.
+OpenXR은 Hand Interaction Profile을, Oculus는 기존 Oculus XR Plugin이 제공하는 네이티브 손 입력을
+선택 어댑터로 연결합니다. XRI나 Meta XR SDK를 추가 설치하지 않습니다.
 
 main 씬은 별도 XROrigin, HMD 카메라, 좌우 컨트롤러 프록시/레이/커서와 월드 UI를 갖습니다.
 상태판에는 인증 상태와 카메라/리스너/EventSystem/PointerRig 개수, 남은 인증 컨트롤러 수를 표시합니다.
@@ -76,11 +77,11 @@ main 씬 버튼을 누르면 클릭 횟수가 증가합니다.
 인증 후 main 버튼 1회 클릭을 확인합니다. 같은 쪽에서 두 장치가 동시에 추적되면 컨트롤러가 우선합니다.
 SDK 원본 입력 액션을 바꾸거나 인증 리그를 main으로 옮기지 않습니다.
 
-## Development Demo APK
+## 검증 APK와 Development Demo
 
 APK 이름은 소문자로 `classlink-auth-validation-{xr}-{환경}-v{SDK 버전}.apk` 형식을 사용합니다.
 XR 종류는 `openxr`/`oculus`, 환경은 Android의 BACKEND_DEV 유무에 따라 `dev`/`live`입니다.
-예: `classlink-auth-validation-openxr-live-v1.1.2.apk`.
+예: `classlink-auth-validation-openxr-live-v1.1.3.apk`.
 SDK 버전은 설치된 패키지에서 읽으며 두 XR APK 내부의 앱 버전에도 적용합니다.
 Demo 파일에는 XR 종류 다음에 `-demo`가 추가됩니다. 서버 환경 표기와 관계없이 Demo는 실제 API를 호출하지 않습니다.
 
@@ -99,7 +100,5 @@ SDK 원본 씬의 backend는 비워 둡니다. 일반 APK와 암호화 저장 �
 
 일반 APK의 이름에는 -demo가 없으며 실제 ClassLink 서버의 성공 응답으로 인증합니다.
 BACKEND_DEV가 있으면 개발 서버, 없으면 라이브 서버를 사용합니다. Demo는 실제 API를 호출하지 않습니다.
-현재 기본 설정은 BACKEND_DEV가 없는 라이브 서버용이며 Auth 패키지 버전은 1.1.2입니다.
-라이브 서버 준비 전에도 라이브 검증용 APK를 빌드할 수 있으며, 실제 서버 인증 검증은 준비 후 진행합니다.
-이전 전달 APK는 개발 서버용으로 빌드된 파일이며 이 설정 변경으로 기존 APK가 바뀌지는 않습니다.
-빌드 성공은 Quest 실기에서 양안 표시/HMD/좌우 입력/저장·재실행/오프라인 전환까지 확인했다는 뜻은 아닙니다.
+현재 기본 설정은 BACKEND_DEV가 없는 라이브 서버용이며 Auth 패키지 버전은 1.1.3입니다.
+두 일반 APK는 앱 ID가 같으므로 서로 교체 설치합니다. 빌드별 서버 환경은 파일명의 `dev` 또는 `live`로 구분합니다.

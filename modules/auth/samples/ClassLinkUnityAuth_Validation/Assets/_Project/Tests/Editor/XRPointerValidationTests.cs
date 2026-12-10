@@ -3,6 +3,7 @@ using System.Linq;
 using System.IO;
 using ClassLink.Unity.Auth;
 using ClassLink.Unity.Auth.Editor;
+using ClassLink.Unity.Auth.Oculus;
 using ClassLink.Unity.Auth.UGUI;
 using ClassLink.Unity.Auth.Validation;
 using NUnit.Framework;
@@ -33,6 +34,94 @@ public sealed class XRPointerValidationTests
     private bool changedBackground;
     private InputSettings.EditorInputBehaviorInPlayMode previousEditorInput;
     private const string BackendPath = "Assets/_Project/Demo/ValidationDemoBackend.asset";
+
+    [Test]
+    public void MissingOculusEntryPointDisablesOnlyTheOptionalAdapter()
+    {
+        var calls = 0;
+        using (var adapter = new OculusHandInput(null, () =>
+               { calls++; throw new System.EntryPointNotFoundException(); }))
+        {
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("Oculus hand input unavailable"));
+            adapter.Poll();
+            adapter.Poll();
+            Assert.That(calls, Is.EqualTo(1));
+            Assert.That(adapter.PreferredHand(true), Is.Null);
+            Assert.That(adapter.PreferredHand(false), Is.Null);
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator OculusNativeHandsDriveTheRealKeypadAndReleaseTheirDevices()
+    {
+        yield return new EnterPlayMode();
+        yield return null;
+        // Create native callback fixtures after Unity's play-mode domain reload.
+        yield return ExerciseOculusHands();
+        RestoreBackground();
+        yield return new ExitPlayMode();
+    }
+
+    private IEnumerator ExerciseOculusHands()
+    {
+        var entry = Object.FindFirstObjectByType<AuthSceneController>();
+        Assert.That(entry.ConfigureForValidation(new UnconfiguredAuthBackend(), new ValidationMemoryStore(),
+            new ValidationEnvironment()).IsCompleted, Is.True);
+        var rig = Object.FindFirstObjectByType<AuthXRPointerRig>();
+        var ui = Object.FindFirstObjectByType<AuthUGUIView>();
+        var key = ui.GetComponentsInChildren<Button>(true).Single(button => button.name == "4");
+        Aim(key.transform.position, Vector3.zero);
+        AddController(true);
+        var side = 1;
+        var status = 3;
+        var pinches = 0;
+        var connected = 0x40;
+        int Read(int step, int which, out OculusHandInput.HandState sample)
+        {
+            sample = new OculusHandInput.HandState
+            {
+                status = status, pinches = pinches,
+                position = new Vector3(samplePosition.x, samplePosition.y, -samplePosition.z),
+                orientation = new Quaternion(-sampleRotation.x, -sampleRotation.y, sampleRotation.z, sampleRotation.w)
+            };
+            return step == -1 && which == side ? 0 : -1;
+        }
+        rig.enabled = false;
+        var adapter = new OculusHandInput(Read, () => connected);
+        AuthXRPointerRig.CreateHandInput = () => adapter;
+        rig.enabled = true;
+        AuthXRPointerRig.CreateHandInput = null;
+        yield return Frames(5);
+        var right = adapter.PreferredHand(false);
+        Assert.That(right, Is.Not.Null);
+        Assert.That(rig.transform.Find("Right Controller").gameObject.activeSelf, Is.False);
+        Assert.That(rig.GetComponent<InputSystemUIInputModule>().GetLastRaycastResult(right.deviceId).gameObject, Is.Not.Null);
+        pinches = 2; yield return Frames(3);
+        pinches = 0; yield return Frames(3);
+        Assert.That(ui.Code, Is.EqualTo("4"), "Native index pinch should select through UGUI.");
+        pinches = 2; yield return Frames(3);
+        status = 3 | 64; yield return Frames(3);
+        status = 3; yield return Frames(3);
+        pinches = 0; yield return Frames(3);
+        Assert.That(ui.Code, Is.EqualTo("4"), "System gestures and recovery must not click.");
+        connected = 2;
+        side = -1;
+        yield return Frames(4);
+        yield return Click();
+        Assert.That(ui.Code, Is.EqualTo("44"), "Touch controller should resume.");
+        connected = 0x20;
+        side = 0;
+        sampleTracked = false;
+        yield return Frames(5);
+        var left = adapter.PreferredHand(true);
+        Assert.That(left, Is.Not.Null);
+        pinches = 2; yield return Frames(3);
+        pinches = 0; yield return Frames(3);
+        Assert.That(ui.Code, Is.EqualTo("444"));
+        rig.enabled = false;
+        Assert.That(left.added || right.added, Is.False);
+        Assert.That(device.added, Is.True, "The host's controller must survive adapter teardown.");
+    }
 
     [UnityTest]
     public IEnumerator OpenXRAimPoseClicksAndDemoTransitionReplaceTheEntireRig()

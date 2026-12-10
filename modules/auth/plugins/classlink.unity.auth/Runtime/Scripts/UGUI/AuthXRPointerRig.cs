@@ -27,6 +27,8 @@ namespace ClassLink.Unity.Auth.UGUI
         }
 
         [SerializeField] private Hand[] hands;
+        internal static Func<IAuthHandInput> CreateHandInput;
+        private IAuthHandInput handInput;
         private readonly List<AuthXRPointerSource> sources = new List<AuthXRPointerSource>();
         private bool devicesChanged;
         private InputSystemUIInputModule module;
@@ -55,6 +57,7 @@ namespace ClassLink.Unity.Auth.UGUI
         {
             if (ownedActions == null) return;
             InputSystem.onDeviceChange += DeviceChanged;
+            handInput = CreateHandInput?.Invoke();
             if (restoreModule) module.enabled = true;
             devicesChanged = true;
             RefreshDevices(true);
@@ -63,19 +66,26 @@ namespace ClassLink.Unity.Auth.UGUI
         private void DeviceChanged(InputDevice device, InputDeviceChange change)
         { if (device is TrackedDevice) devicesChanged = true; }
 
-        private void Update() => RefreshDevices(false);
+        private void Update()
+        {
+            handInput?.Poll();
+            RefreshDevices(false);
+        }
 
         private AuthXRPointerSource FindSource(bool left)
         {
-            AuthXRPointerSource hand = null;
+            var preferred = handInput?.PreferredHand(left);
+            AuthXRPointerSource hand = null, controller = null;
             foreach (var source in sources)
             {
-                if (!source.Matches(left) || !source.Tracked) continue;
+                if (!source.Matches(left)) continue;
                 // One pointer per side even when the runtime publishes both layouts.
-                if (!source.isHand) return source;
-                if (hand == null || (!hand.Ready && source.Ready)) hand = source;
+                if (source.device == preferred) return source.Tracked ? source : null;
+                if (!source.Tracked) continue;
+                if (!source.isHand) controller ??= source;
+                else if (hand == null || (!hand.Ready && source.Ready)) hand = source;
             }
-            return hand;
+            return controller ?? hand;
         }
 
         private void RefreshDevices(bool force)
@@ -205,6 +215,9 @@ namespace ClassLink.Unity.Auth.UGUI
             CancelPresses();
             if (module != null) { restoreModule = module.enabled; module.enabled = false; }
             if (ownedActions != null) ownedActions.Disable();
+            handInput?.Dispose();
+            handInput = null;
+            sources.Clear();
             if (hands == null) return;
             foreach (var hand in hands)
             {

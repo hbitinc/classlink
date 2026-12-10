@@ -245,7 +245,7 @@ public static class ClassLinkXRValidation
     }
 }
 
-// Only the OpenXR validation APK opts into Quest hands. Consumer manifests belong to the host app.
+// Both validation APKs opt into Quest hands. Consumer manifests belong to the host app.
 public sealed class ValidationHandManifest : IPostGenerateGradleAndroidProject
 {
     public int callbackOrder => 1000;
@@ -253,7 +253,7 @@ public sealed class ValidationHandManifest : IPostGenerateGradleAndroidProject
     public void OnPostGenerateGradleAndroidProject(string path)
     {
         var general = XRGeneralSettingsPerBuildTarget.XRGeneralSettingsForBuildTarget(BuildTargetGroup.Android);
-        if (!general.Manager.activeLoaders.Any(loader => loader is OpenXRLoader)) return;
+        if (!general.Manager.activeLoaders.Any(loader => loader is OpenXRLoader || loader is OculusLoader)) return;
         var file = Path.Combine(path, "src/main/AndroidManifest.xml");
         var manifest = XDocument.Load(file);
         XNamespace android = "http://schemas.android.com/apk/res/android";

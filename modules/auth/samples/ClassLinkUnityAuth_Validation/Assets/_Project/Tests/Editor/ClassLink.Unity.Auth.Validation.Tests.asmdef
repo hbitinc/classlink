@@ -5,6 +5,7 @@
     "ClassLink.Unity.Auth.Editor",
     "ClassLink.Unity.Auth.Validation.Support",
     "ClassLink.Unity.Auth.UGUI",
+    "ClassLink.Unity.Auth.Oculus",
     "ClassLink.Unity.Auth.Validation.Runtime",
     "UnityEngine.UI",
     "Unity.InputSystem"

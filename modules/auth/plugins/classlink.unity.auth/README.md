@@ -1,6 +1,6 @@
 # ClassLink Unity Auth
 
-Unity 6.3 (6000.3) UPM 패키지 `classlink.unity.auth` 버전 **1.1.2**. Runtime 어셈블리는 `ClassLink.Unity.Auth`이며
+Unity 6.3 (6000.3) UPM 패키지 `classlink.unity.auth` 버전 **1.1.3**. Runtime 어셈블리는 `ClassLink.Unity.Auth`이며
 UGUI/Editor/Test 어셈블리를 분리합니다. 코드는 Scripts, 리소스는 Runtime/Data의
 Scenes/Prefabs/Input/Images/Fonts/Materials에 둡니다. 기존 에셋·스크립트 GUID를 유지합니다.
 
@@ -165,13 +165,14 @@ AuthStateManager.State/Presentation/Changed로 상태를 읽습니다.
 World Space UGUI(1920×1080, 0.0025 배율)를 최초 HMD 수평 시선 3m 앞에 한 번 배치합니다.
 컨트롤러는 검지 트리거로, 손은 레이로 가리킨 뒤 엄지와 검지를 맞대고 떼어 클릭합니다.
 녹색 레이는 선택 가능, 노란색은 누르는 중입니다. 손은 레이와 커서만 표시합니다.
-좌우를 독립적으로 선택하며 같은 쪽에 둘 다 추적되면 컨트롤러를 우선합니다.
+좌우를 독립적으로 선택하며 같은 쪽에 둘 다 연결되면 컨트롤러를 우선합니다.
+Oculus에서 손만 연결된 경우에는 컨트롤러의 마지막 자세가 남아 있어도 손을 사용합니다.
 컨트롤러는 조준 자세가 없으면 기기 자세를 사용합니다. 손은 유효한 조준 입력이 필요합니다.
 추적 손실 시 진행 중인 클릭을 취소합니다. 장치 전환, 추적 복귀 또는 Auth 포인터가 있는 씬에
 진입할 때 이미 누른 트리거나 핀치는 놓고 새로 눌러야 합니다.
 각 씬의 입력 액션을 복제하고 실제 UI hit를 시각화합니다. 마우스 입력이 정지한 XR 포인터를 지우지 않게 합니다.
 
-SDK는 XR Interaction Toolkit/Meta SDK 전용 API를 요구하거나 XR을 초기화·중지·재중심하지 않습니다.
+Auth는 XR Interaction Toolkit이나 Meta XR SDK 설치를 요구하지 않으며 XR을 초기화·중지·재중심하지 않습니다.
 개발사 프로젝트의 Oculus/OpenXR 선택과 자동 XR 시작을 유지합니다.
 카메라/포인터/UI는 인증 씬과 함께 제거되고 개발사 씬의 리그가 기존 XR 런타임을 사용합니다.
 개발사 씬의 조작 방식과 입력 전환 정책은 해당 씬에서 관리합니다.
@@ -181,18 +182,23 @@ Disable 예시인 ‘수량 초과’ 화면은 포함하지 않습니다. 문�
 
 ### 핸드 트래킹 설정
 
-1. Quest 기기에서 손 추적을 켭니다. Android의 XR Plug-in Management > OpenXR에서 **Meta Quest Support**와
-   **Hand Interaction Profile**을 활성화합니다. 기존 Touch 컨트롤러 프로필은 유지합니다.
+1. Quest 기기에서 손 추적을 켭니다. Android XR Plug-in Management에서 프로젝트의 기존 로더를 유지합니다.
+   OpenXR을 사용하면 **Meta Quest Support**와 **Hand Interaction Profile**을 활성화하고 Touch 프로필도 유지합니다.
+   Oculus XR Plugin을 사용하면 별도의 OpenXR 로더나 Meta XR SDK를 설치할 필요가 없습니다.
 2. 최종 Android Manifest에 `com.oculus.permission.HAND_TRACKING` 권한과
    `oculus.software.handtracking` 기능 선언이 있는지 확인합니다. 컨트롤러도 허용하려면 기능의
    `android:required`를 `false`로 둡니다. SDK는 프로젝트 설정이나 Manifest를 변경하지 않습니다.
-3. AuthScene이 시작될 때부터 Input System에 좌우 손의 조준 자세와 핀치가 제공되어야 합니다.
-   개발사 씬에 들어간 뒤에만 생성되는 손 리그는 인증 단계에서 사용할 수 없습니다.
+3. 앱 시작 시 XR이 초기화되어야 합니다. 개발사 씬에 들어간 뒤에만 생성되는 손 리그는 인증 단계에서 사용할 수 없습니다.
 
 [OpenXR Hand Interaction Profile](https://docs.unity3d.com/Packages/com.unity.xr.openxr@1.16/manual/features/handinteractionprofile.html)의
 조준 자세와 `pinchValue`를 사용하며, 핀치 값이 없는 장치는 `pointerActivateValue`를 사용할 수 있습니다.
 이 경로에는 XR Hands, XRI, Meta SDK가 필요하지 않습니다. 손 관절 렌더링이나 직접 터치는 제공하지 않습니다.
-Oculus XR Plugin 단독 구성에서는 컨트롤러를 지원하며, 손 입력은 호환 입력 장치가 제공될 때만 가능합니다.
+
+`com.unity.xr.oculus` 4.x 설치 시 선택 어셈블리 `ClassLink.Unity.Auth.Oculus`가 포함됩니다.
+Android에서 Oculus 입력 서브시스템을 사용하는 경우에만 플러그인에 포함된 OVRPlugin의
+`ovrp_GetHandState`를 통해 조준 자세와 검지 핀치를 읽습니다. 시스템 제스처나 유효하지 않은 자세는 클릭을 취소합니다.
+해당 함수나 라이브러리가 없으면 기존 컨트롤러 입력을 유지합니다. 검증 빌드는 Oculus XR Plugin 4.5.6 기준입니다.
+Auth 포인터가 비활성화되면 어댑터가 만든 손 입력 장치도 제거합니다.
 [Quest 손 추적 선언 안내](https://developers.meta.com/vr/documentation/native/android/mobile-hand-tracking/)
 
 ## 검증과 업그레이드
@@ -200,7 +206,7 @@ Oculus XR Plugin 단독 구성에서는 컨트롤러를 지원하며, 손 입력
 검증 프로젝트는 modules/auth/samples/ClassLinkUnityAuth_Validation입니다.
 manifest에 testables: ["classlink.unity.auth"]를 설정하고 EditMode 테스트를 실행합니다.
 구조 검사는 `python modules/auth/verification/verify_package.py`로 실행합니다.
-상세 결과와 미검증 범위는 modules/auth/verification/REVIEW.md에 기록합니다.
+버전별 APK와 실기 확인 범위는 저장소의 `modules/auth/verification/APK_DELIVERY.md`에 기록합니다.
 Editor 전용 AuthUIAuthoring.Build는 패키지 씬/프리팹을 다시 생성하므로 SDK 담당자만 사용합니다.
 일반 설치 때 패키지에 쓰거나 생성기를 실행하지 않습니다.
 

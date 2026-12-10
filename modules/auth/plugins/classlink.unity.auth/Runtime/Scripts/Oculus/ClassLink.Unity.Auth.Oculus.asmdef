@@ -1,0 +1,11 @@
+{
+  "name": "ClassLink.Unity.Auth.Oculus",
+  "rootNamespace": "ClassLink.Unity.Auth.Oculus",
+  "references": ["ClassLink.Unity.Auth.UGUI", "Unity.InputSystem"],
+  "includePlatforms": ["Android", "Editor"],
+  "defineConstraints": ["CLASSLINK_OCULUS_PLUGIN"],
+  "versionDefines": [
+    { "name": "com.unity.xr.oculus", "expression": "4.0.0", "define": "CLASSLINK_OCULUS_PLUGIN" }
+  ],
+  "autoReferenced": true
+}
